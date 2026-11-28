@@ -1,0 +1,105 @@
+<svg viewBox="0 0 1240 830" xmlns="http://www.w3.org/2000/svg" role="img" style="font-family:ui-sans-serif,system-ui,sans-serif;">
+<rect x="0" y="0" width="1240" height="830" fill="#ffffff"/>
+  <title>neeko — job state machine</title>
+  <desc>States queued, running, succeeded, dead, cancelled with every transition labelled by who requests it and what the server checks; lease expiry and operator retry drawn dashed.</desc>
+  <defs>
+  <style>
+    .box      { fill: #ffffff; stroke: #5BB7E0; stroke-width: 1.8; }
+    .boxBold  { fill: #ffffff; stroke: #2E86AB; stroke-width: 2; }
+    .boxSoft  { fill: #F8FBFD; stroke: #5BB7E0; stroke-width: 1.4; }
+    .cluster  { fill: none; stroke: #5BB7E0; stroke-width: 1.6; stroke-dasharray: 6 4; }
+    .server   { fill: #FAFCFE; stroke: #2E86AB; stroke-width: 2; }
+    .state    { fill: #ffffff; stroke: #2E86AB; stroke-width: 2; }
+    .terminal { fill: #F1F5F9; stroke: #64748b; stroke-width: 2; }
+    .label    { font-size: 14px; fill: #1f2937; font-weight: 600; text-anchor: middle; }
+    .sub      { font-size: 11px; fill: #475569; text-anchor: middle; }
+    .title    { font-size: 13px; fill: #2E86AB; font-weight: 600; text-anchor: middle; }
+    .arrow    { stroke: #475569; stroke-width: 1.6; fill: none; marker-end: url(#arrowhead); }
+    .arrowDot { stroke: #475569; stroke-width: 1.6; fill: none; stroke-dasharray: 5 4; marker-end: url(#arrowhead); }
+    .edgeLbl  { font-size: 11px; fill: #334155; }
+    .stepNum  { fill: #2E86AB; }
+    .stepText { font-size: 12px; fill: #ffffff; font-weight: 700; text-anchor: middle; }
+    .ref      { fill: #ffffff; stroke: #64748b; stroke-width: 1; }
+    .refText  { font-size: 9px; fill: #334155; font-weight: 700; text-anchor: middle; }
+    .noteHead { font-size: 12px; fill: #1f2937; font-weight: 700; }
+    .note     { font-size: 11px; fill: #334155; }
+  </style>
+  <marker id="arrowhead" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+    <path d="M0,0 L10,5 L0,10 z" fill="#475569"/>
+  </marker>
+  </defs>
+  <g transform="translate(80,160)">
+    <rect class="state" width="220" height="80" rx="12"/>
+    <text class="label" x="110.0" y="32">queued</text>
+    <text class="sub" x="110.0" y="52">waiting; run_at may be in the future</text>
+  </g>
+  <g transform="translate(500,160)">
+    <rect class="state" width="220" height="80" rx="12"/>
+    <text class="label" x="110.0" y="32">running</text>
+    <text class="sub" x="110.0" y="52">claimed; lease ticking</text>
+  </g>
+  <g transform="translate(920,60)">
+    <rect class="terminal" width="220" height="80" rx="12"/>
+    <text class="label" x="110.0" y="32">succeeded</text>
+    <text class="sub" x="110.0" y="52">terminal</text>
+  </g>
+  <g transform="translate(920,260)">
+    <rect class="terminal" width="220" height="80" rx="12"/>
+    <text class="label" x="110.0" y="32">dead</text>
+    <text class="sub" x="110.0" y="52">terminal · dead letter</text>
+  </g>
+  <g transform="translate(80,360)">
+    <rect class="terminal" width="220" height="80" rx="12"/>
+    <text class="label" x="110.0" y="32">cancelled</text>
+    <text class="sub" x="110.0" y="52">terminal</text>
+  </g>
+  <path class="arrow" d="M190,60 L190,160"/>
+  <circle class="stepNum" cx="190" cy="110" r="12"/><text class="stepText" x="190" y="114">1</text>
+  <text class="edgeLbl" x="208" y="114">enqueue (producer)</text>
+  <text class="edgeLbl" x="208" y="128" font-style="italic" fill="#64748b">or: a schedule tick</text>
+  <path class="arrow" d="M300,185 L500,185"/>
+  <circle class="stepNum" cx="400" cy="170" r="12"/><text class="stepText" x="400" y="174">2</text>
+  <text class="edgeLbl" x="400" y="150" text-anchor="middle">claim (worker) · key not running · run_at ≤ now</text>
+  <path class="arrow" d="M500,225 C 450,290 350,290 300,225"/>
+  <circle class="stepNum" cx="400" cy="273" r="12"/><text class="stepText" x="400" y="277">4</text>
+  <text class="edgeLbl" x="420" y="296" text-anchor="middle">fail, retry allowed, attempts left (worker)</text>
+  <text class="edgeLbl" x="420" y="310" text-anchor="middle" font-style="italic" fill="#64748b">run_at = now + backoff</text>
+  <path class="arrowDot" d="M560,240 C 520,350 280,350 240,240"/>
+  <circle class="stepNum" cx="400" cy="322" r="12"/><text class="stepText" x="400" y="326">6</text>
+  <text class="edgeLbl" x="420" y="346" text-anchor="middle">lease expired (reaper) — counts as a failed attempt</text>
+  <path class="arrow" d="M640,160 C 640,120 700,120 700,160"/>
+  <circle class="stepNum" cx="670" cy="112" r="12"/><text class="stepText" x="670" y="116">3</text>
+  <text class="edgeLbl" x="690" y="116">heartbeat (worker) · extends the lease</text>
+  <path class="arrow" d="M720,185 C 800,185 840,100 920,100"/>
+  <circle class="stepNum" cx="820" cy="128" r="12"/><text class="stepText" x="820" y="132">5</text>
+  <text class="edgeLbl" x="760" y="168">ack (worker)</text>
+  <path class="arrow" d="M720,215 C 800,215 840,300 920,300"/>
+  <circle class="stepNum" cx="820" cy="272" r="12"/><text class="stepText" x="820" y="276">7</text>
+  <text class="edgeLbl" x="905" y="326" text-anchor="end">fail with no retry · attempts exhausted ·</text>
+  <text class="edgeLbl" x="905" y="340" text-anchor="end">lease expired on the last attempt</text>
+  <path class="arrow" d="M190,240 L190,360"/>
+  <circle class="stepNum" cx="190" cy="300" r="12"/><text class="stepText" x="190" y="304">8</text>
+  <text class="edgeLbl" x="172" y="304" text-anchor="end">cancel (producer / admin)</text>
+  <path class="arrowDot" d="M1030,340 L1030,470 L40,470 L40,200 L80,200"/>
+  <circle class="stepNum" cx="600" cy="470" r="12"/><text class="stepText" x="600" y="474">9</text>
+  <text class="edgeLbl" x="618" y="462">retry (admin): dead → queued, attempt counter continues</text>
+  <g transform="translate(40,520)">
+    <rect class="cluster" width="1160" height="290" rx="12"/>
+<text class="noteHead" x="20" y="14">Transitions (who asks, what the server checks)</text>
+<text class="note" x="20" y="32"><tspan font-weight="700">1</tspan> enqueue. Producer. Server validates, then: no key → insert; key present and a queued job with that key exists → return it with deduplicated: true; otherwise insert. A schedule tick</text>
+<text class="note" x="36" y="47">is the same transition with the schedule's template.</text>
+<text class="note" x="20" y="65"><tspan font-weight="700">2</tspan> claim. Worker. Server picks, inside one transaction, the oldest highest-priority queued jobs in the queue whose run_at has passed, whose name the worker handles, and whose key has no</text>
+<text class="note" x="36" y="80">running job; increments attempt; sets running, the lease and the worker id; writes the attempt row.</text>
+<text class="note" x="20" y="98"><tspan font-weight="700">3</tspan> heartbeat. Worker. Only if the attempt number is still the live one; otherwise 409 and the worker must stop reporting on that job. Extends lease_expires_at.</text>
+<text class="note" x="20" y="116"><tspan font-weight="700">4</tspan> fail with retry. Worker, and only while the attempt is live. If retry is allowed and attempt &lt; max_attempts the job goes back to queued with run_at = now + backoff (exponential,</text>
+<text class="note" x="36" y="131">capped, with full jitter) and last_error set; the attempt row is closed as failed.</text>
+<text class="note" x="20" y="149"><tspan font-weight="700">5</tspan> ack. Worker, attempt live. Stores the optional small result, sets finished_at, closes the attempt row as succeeded, writes the job.succeeded event.</text>
+<text class="note" x="20" y="167"><tspan font-weight="700">6</tspan> lease expired. The reaper, every few seconds. A running job whose lease has passed is treated exactly like a failed attempt with error type lease_expired: back to queued with</text>
+<text class="note" x="36" y="182">backoff, or dead if that was the last attempt. A worker that comes back later gets 409 on its next call.</text>
+<text class="note" x="20" y="200"><tspan font-weight="700">7</tspan> fail without retry. Worker said retry: false (the SDK raises Discard for payloads it can never process), or attempts are exhausted, or the lease expired on the last attempt. Writes</text>
+<text class="note" x="36" y="215">the job.dead event. Dead jobs are kept until an operator retries or deletes them.</text>
+<text class="note" x="20" y="233"><tspan font-weight="700">8</tspan> cancel. Producer or admin. Only from queued; anything else is 409. Writes the job.cancelled event.</text>
+<text class="note" x="20" y="251"><tspan font-weight="700">9</tspan> retry. Admin, from dead only. max_attempts is raised so at least one more attempt is allowed, run_at = now, status queued; the attempt counter keeps counting so the history stays</text>
+<text class="note" x="36" y="266">readable.</text>
+  </g>
+</svg>

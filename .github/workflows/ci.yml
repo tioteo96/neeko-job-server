@@ -1,0 +1,57 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+env:
+  CARGO_TERM_COLOR: always
+  DATABASE_URL: postgres://neeko:neeko@localhost:5432/neeko
+  SQLX_OFFLINE: "true"
+
+jobs:
+  server:
+    name: server (fmt, clippy, test)
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: neeko
+          POSTGRES_PASSWORD: neeko
+          POSTGRES_DB: neeko
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U neeko -d neeko"
+          --health-interval 2s --health-timeout 2s --health-retries 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: server
+      - run: cargo fmt --all --check
+        working-directory: server
+      - run: cargo clippy --all-targets --all-features -- -D warnings
+        working-directory: server
+      - run: cargo run -q -p neeko -- migrate
+        working-directory: server
+      - run: cargo test --all
+        working-directory: server
+
+  sdk:
+    name: python sdk (ruff, mypy, pytest)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: sdk/python
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - run: uv sync --quiet
+      - run: uv run ruff check .
+      - run: uv run mypy .
+      - run: uv run pytest -q

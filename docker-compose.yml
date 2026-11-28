@@ -1,0 +1,32 @@
+services:
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: neeko
+      POSTGRES_PASSWORD: neeko
+      POSTGRES_DB: neeko
+    ports:
+      - "5433:5432" # 5432 is often taken by another local PostgreSQL
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U neeko -d neeko"]
+      interval: 2s
+      timeout: 2s
+      retries: 30
+    volumes:
+      - neeko-db:/var/lib/postgresql/data
+
+  server:
+    build: ./server
+    profiles: ["server"] # `docker compose --profile server up` — not started by `make db`
+    environment:
+      DATABASE_URL: postgres://neeko:neeko@db:5432/neeko
+      LOG_FORMAT: pretty
+    ports:
+      - "8080:8080"
+    depends_on:
+      db:
+        condition: service_healthy
+    command: ["serve"]
+
+volumes:
+  neeko-db:

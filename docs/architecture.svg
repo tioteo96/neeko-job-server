@@ -1,0 +1,143 @@
+<svg viewBox="0 0 1240 1071" xmlns="http://www.w3.org/2000/svg" role="img" style="font-family:ui-sans-serif,system-ui,sans-serif;">
+<rect x="0" y="0" width="1240" height="1071" fill="#ffffff"/>
+  <title>neeko — system architecture</title>
+  <desc>Producers enqueue over HTTP; the neeko server stores jobs in PostgreSQL, enforces per-key rules, leases, retries and dead letters, runs schedules and delivers signed webhooks; workers run handlers through the worker SDK. Numbered notes at the bottom carry the detail.</desc>
+  <defs>
+  <style>
+    .box      { fill: #ffffff; stroke: #5BB7E0; stroke-width: 1.8; }
+    .boxBold  { fill: #ffffff; stroke: #2E86AB; stroke-width: 2; }
+    .boxSoft  { fill: #F8FBFD; stroke: #5BB7E0; stroke-width: 1.4; }
+    .cluster  { fill: none; stroke: #5BB7E0; stroke-width: 1.6; stroke-dasharray: 6 4; }
+    .server   { fill: #FAFCFE; stroke: #2E86AB; stroke-width: 2; }
+    .state    { fill: #ffffff; stroke: #2E86AB; stroke-width: 2; }
+    .terminal { fill: #F1F5F9; stroke: #64748b; stroke-width: 2; }
+    .label    { font-size: 14px; fill: #1f2937; font-weight: 600; text-anchor: middle; }
+    .sub      { font-size: 11px; fill: #475569; text-anchor: middle; }
+    .title    { font-size: 13px; fill: #2E86AB; font-weight: 600; text-anchor: middle; }
+    .arrow    { stroke: #475569; stroke-width: 1.6; fill: none; marker-end: url(#arrowhead); }
+    .arrowDot { stroke: #475569; stroke-width: 1.6; fill: none; stroke-dasharray: 5 4; marker-end: url(#arrowhead); }
+    .edgeLbl  { font-size: 11px; fill: #334155; }
+    .stepNum  { fill: #2E86AB; }
+    .stepText { font-size: 12px; fill: #ffffff; font-weight: 700; text-anchor: middle; }
+    .ref      { fill: #ffffff; stroke: #64748b; stroke-width: 1; }
+    .refText  { font-size: 9px; fill: #334155; font-weight: 700; text-anchor: middle; }
+    .noteHead { font-size: 12px; fill: #1f2937; font-weight: 700; }
+    .note     { font-size: 11px; fill: #334155; }
+  </style>
+  <marker id="arrowhead" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+    <path d="M0,0 L10,5 L0,10 z" fill="#475569"/>
+  </marker>
+  </defs>
+  <g transform="translate(60,30)">
+    <rect class="box" width="300" height="80" rx="10"/>
+    <text class="label" x="150.0" y="32">Producers</text>
+    <text class="sub" x="150.0" y="52">applications using the client library</text>
+    <circle class="ref" cx="284" cy="16" r="8"/><text class="refText" x="284" y="19.5">1</text>
+  </g>
+  <g transform="translate(470,30)">
+    <rect class="box" width="300" height="80" rx="10"/>
+    <text class="label" x="150.0" y="32">Workers</text>
+    <text class="sub" x="150.0" y="52">worker SDK running the application's handlers</text>
+    <circle class="ref" cx="284" cy="16" r="8"/><text class="refText" x="284" y="19.5">7</text>
+  </g>
+  <g transform="translate(880,30)">
+    <rect class="box" width="280" height="80" rx="10"/>
+    <text class="label" x="140.0" y="32">Webhook receivers</text>
+    <text class="sub" x="140.0" y="52">endpoints the application exposes</text>
+    <circle class="ref" cx="264" cy="16" r="8"/><text class="refText" x="264" y="19.5">8</text>
+  </g>
+  <g transform="translate(40,200)">
+    <rect class="server" width="1130" height="330" rx="14"/>
+    <text class="title" x="16" y="24" style="text-anchor:start">neeko — the job server</text>
+    <text class="sub" x="16" y="318" style="text-anchor:start">one container · stateless replicas share the store · the three background tasks run inside the same process, each tick under an advisory lock so replicas never double up</text>
+  </g>
+  <g transform="translate(80,250)">
+    <rect class="boxBold" width="1050" height="70" rx="8"/>
+    <text class="label" x="525.0" y="32">HTTP API (/v1)</text>
+    <text class="sub" x="525.0" y="52">enqueue · claim with lease · heartbeat · ack / fail · cancel · retry · stats</text>
+    <circle class="ref" cx="1034" cy="16" r="8"/><text class="refText" x="1034" y="19.5">2</text>
+  </g>
+  <g transform="translate(80,350)">
+    <rect class="boxBold" width="320" height="150" rx="8"/>
+    <text class="label" x="160.0" y="28">Store — PostgreSQL</text>
+    <text class="sub" x="160.0" y="48">jobs · attempts · schedules</text>
+    <text class="sub" x="160.0" y="64">subscriptions · deliveries</text>
+    <circle class="ref" cx="304" cy="16" r="8"/><text class="refText" x="304" y="19.5">3</text>
+  </g>
+  <g transform="translate(440,350)">
+    <rect class="boxSoft" width="200" height="70" rx="8"/>
+    <text class="label" x="100.0" y="32">Reaper</text>
+    <text class="sub" x="100.0" y="52">expired leases → back in queue</text>
+    <circle class="ref" cx="184" cy="16" r="8"/><text class="refText" x="184" y="19.5">4</text>
+  </g>
+  <g transform="translate(665,350)">
+    <rect class="boxSoft" width="220" height="70" rx="8"/>
+    <text class="label" x="110.0" y="32">Scheduler</text>
+    <text class="sub" x="110.0" y="52">cron ticks → enqueue</text>
+    <circle class="ref" cx="204" cy="16" r="8"/><text class="refText" x="204" y="19.5">5</text>
+  </g>
+  <g transform="translate(910,350)">
+    <rect class="boxSoft" width="220" height="70" rx="8"/>
+    <text class="label" x="110.0" y="32">Deliverer</text>
+    <text class="sub" x="110.0" y="52">events → signed webhooks</text>
+    <circle class="ref" cx="204" cy="16" r="8"/><text class="refText" x="204" y="19.5">6</text>
+  </g>
+  <path class="arrow" d="M150,110 L150,250"/>
+  <circle class="stepNum" cx="150" cy="180" r="12"/><text class="stepText" x="150" y="184">1</text>
+  <text class="edgeLbl" x="168" y="184">enqueue (name, payload, key)</text>
+  <path class="arrow" d="M540,110 L540,250"/>
+  <circle class="stepNum" cx="540" cy="140" r="12"/><text class="stepText" x="540" y="144">2</text>
+  <text class="edgeLbl" x="718" y="144"><tspan font-weight="700">2</tspan> claim with a lease (long-poll)</text>
+  <path class="arrow" d="M620,110 L620,250"/>
+  <circle class="stepNum" cx="620" cy="180" r="12"/><text class="stepText" x="620" y="184">3</text>
+  <text class="edgeLbl" x="718" y="184"><tspan font-weight="700">3</tspan> heartbeat while running</text>
+  <path class="arrow" d="M700,110 L700,250"/>
+  <circle class="stepNum" cx="700" cy="220" r="12"/><text class="stepText" x="700" y="224">4</text>
+  <text class="edgeLbl" x="718" y="224"><tspan font-weight="700">4</tspan> ack, or fail (retry / no retry)</text>
+  <path class="arrow" d="M240,320 L240,350"/>
+  <text class="edgeLbl" x="250" y="340">every transition is one transaction</text>
+  <path class="arrow" d="M440,385 L400,385"/>
+  <circle class="stepNum" cx="420" cy="368" r="12"/><text class="stepText" x="420" y="372">5</text>
+  <text class="edgeLbl" x="440" y="438"><tspan font-weight="700">5</tspan> expired lease → back to the queue</text>
+  <text class="edgeLbl" x="440" y="452">with backoff, or dead letter</text>
+  <path class="arrow" d="M775,420 L775,462 L400,462"/>
+  <circle class="stepNum" cx="590" cy="462" r="12"/><text class="stepText" x="590" y="466">6</text>
+  <text class="edgeLbl" x="608" y="478">schedule tick enqueues a job</text>
+  <path class="arrowDot" d="M400,486 L1020,486 L1020,420"/>
+  <text class="edgeLbl" x="1000" y="480" text-anchor="end" font-style="italic" fill="#64748b">reads pending deliveries</text>
+  <path class="arrow" d="M1130,385 L1192,385 L1192,70 L1160,70"/>
+  <circle class="stepNum" cx="1192" cy="230" r="12"/><text class="stepText" x="1192" y="234">7</text>
+  <text class="edgeLbl" x="1176" y="234" text-anchor="end">job.succeeded / failed / dead</text>
+  <text class="edgeLbl" x="1176" y="248" text-anchor="end" font-style="italic" fill="#64748b">signed, retried</text>
+  <g transform="translate(40,560)">
+    <rect class="cluster" width="1160" height="491" rx="12"/>
+<text class="noteHead" x="20" y="14">Flow</text>
+<text class="note" x="20" y="32">1 An application enqueues a job: a name, a JSON payload and, optionally, a key. If a job with that key is already waiting, the server answers with that job instead of adding another.</text>
+<text class="note" x="20" y="47">2 A worker asks for work on a queue and is handed a job with a lease, a time limit it must keep extending.  3 While the handler runs, the worker heartbeats to extend the lease.  4</text>
+<text class="note" x="20" y="62">When the handler finishes the worker acks; when it raises, the worker reports a failure and whether a retry makes sense.  5 Failed attempts go back to the queue after a growing</text>
+<text class="note" x="20" y="77">delay; after the last allowed attempt, or when the handler said not to retry, the job becomes a dead letter an operator can inspect and re-run. A worker that dies mid-job is caught</text>
+<text class="note" x="20" y="92">by the reaper when the lease runs out.  6 Schedules turn cron expressions into enqueues.  7 When a job succeeds, fails or dies, the deliverer tells subscribed endpoints with a signed</text>
+<text class="note" x="20" y="107">webhook.</text>
+<text class="noteHead" x="20" y="131">Who owns what</text>
+<text class="note" x="20" y="149">The SERVER owns the job layer: storing every job and its status, the per-key rules (one waiting and one running job per key), leases and the reaper, retries and dead letters,</text>
+<text class="note" x="20" y="164">schedules, listeners, authentication, metrics. It never sees what a job means. The SDKS own the mechanics of talking to it: the client's enqueue call with its retry rules, and the</text>
+<text class="note" x="20" y="179">worker loop (claim, run the handler, heartbeat, ack or fail, shut down gracefully). The APPLICATION owns everything else: when to enqueue and with which key, the handler code and its</text>
+<text class="note" x="20" y="194">side effects (handlers persist their own results before acking), and what to do when a webhook arrives.</text>
+<text class="noteHead" x="20" y="218">Notes</text>
+<text class="note" x="20" y="236"><tspan font-weight="700">1</tspan> Any service that can speak HTTP. The Python client library wraps the calls; other languages follow docs/PROTOCOL.md. A producer never talks to a worker directly.</text>
+<text class="note" x="20" y="254"><tspan font-weight="700">2</tspan> The only way in. JSON over HTTP, a bearer token with a role (producer, worker, admin). Every call that changes a job runs as one database transaction, so a crash can never leave a</text>
+<text class="note" x="36" y="269">half-done transition.</text>
+<text class="note" x="20" y="287"><tspan font-weight="700">3</tspan> PostgreSQL 16 is the single dependency. Jobs are rows; a worker claims by locking a row other workers skip; the key rules are indexes, not application code. Replicas of the server</text>
+<text class="note" x="36" y="302">share the one database.</text>
+<text class="note" x="20" y="320"><tspan font-weight="700">4</tspan> Every few seconds: running jobs whose lease has expired are treated as a failed attempt and put back in the queue (or marked dead if it was the last attempt). This is how a crashed</text>
+<text class="note" x="36" y="335">worker's job survives.</text>
+<text class="note" x="20" y="353"><tspan font-weight="700">5</tspan> Every few seconds: schedules that are due enqueue their job template. A schedule that was missed while the server was down fires once, not once per missed tick. Scheduled jobs get a</text>
+<text class="note" x="36" y="368">key so a slow run never piles up behind itself.</text>
+<text class="note" x="20" y="386"><tspan font-weight="700">6</tspan> Posts each job event to every matching subscription with an HMAC signature and a timestamp, retrying with backoff; after the last attempt a delivery is marked dead and can be re-</text>
+<text class="note" x="36" y="401">sent. Events carry status and metadata, not the job's output.</text>
+<text class="note" x="20" y="419"><tspan font-weight="700">7</tspan> A process running the worker SDK with the application's handlers registered by job name. It only claims names it knows, heartbeats while a handler runs, and finishes running handlers</text>
+<text class="note" x="36" y="434">before shutting down.</text>
+<text class="note" x="20" y="452"><tspan font-weight="700">8</tspan> Endpoints the application exposes to be told that a job finished. They verify the signature and timestamp (the SDK ships a helper) and must tolerate duplicate and out-of-order</text>
+<text class="note" x="36" y="467">events.</text>
+  </g>
+</svg>

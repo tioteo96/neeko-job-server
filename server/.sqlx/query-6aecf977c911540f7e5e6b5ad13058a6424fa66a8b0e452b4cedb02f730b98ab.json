@@ -1,0 +1,25 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE jobs\n                  SET lease_expires_at = $3::timestamptz + make_interval(secs => $4), updated_at = $3\n                WHERE id = $1 AND status = 'running' AND attempt = $2\n            RETURNING lease_expires_at AS \"lease_expires_at!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "lease_expires_at!",
+        "type_info": "Timestamptz"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Int4",
+        "Timestamptz",
+        "Float8"
+      ]
+    },
+    "nullable": [
+      true
+    ]
+  },
+  "hash": "6aecf977c911540f7e5e6b5ad13058a6424fa66a8b0e452b4cedb02f730b98ab"
+}

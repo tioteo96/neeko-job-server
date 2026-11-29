@@ -1,0 +1,140 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH j AS (\n                UPDATE jobs\n                   SET status = 'succeeded', result = $3, finished_at = $4, updated_at = $4,\n                       lease_expires_at = NULL\n                 WHERE id = $1 AND status = 'running' AND attempt = $2\n                RETURNING jobs.*\n              ), a AS (\n                UPDATE job_attempts SET finished_at = $4, outcome = 'succeeded'\n                  FROM j WHERE job_attempts.job_id = j.id AND job_attempts.attempt = $2\n              ) , ev AS (\n                        INSERT INTO deliveries (id, subscription_id, event_id, event, job_id, payload,\n                                                next_attempt_at, created_at, updated_at)\n                        SELECT gen_random_uuid(), s.id, $5::uuid, neeko_event_type(j.status), j.id,\n                               neeko_job_event($5::uuid, $4::timestamptz, to_jsonb(j)), $4, $4, $4\n                          FROM j\n                          JOIN subscriptions s\n                            ON s.enabled AND neeko_event_type(j.status) = ANY(s.events)\n                           AND (s.names IS NULL OR j.name = ANY(s.names))\n                      ) SELECT id AS \"id!\", name AS \"name!\", queue AS \"queue!\", key AS \"key?\",\n                     payload AS \"payload!: Json<Box<RawValue>>\", priority AS \"priority!\",\n                     status AS \"status!\", attempt AS \"attempt!\", max_attempts AS \"max_attempts!\",\n                     backoff_base_seconds AS \"backoff_base_seconds!\",\n                     backoff_cap_seconds AS \"backoff_cap_seconds!\",\n                     run_at AS \"run_at!\", created_at AS \"created_at!\", updated_at AS \"updated_at!\",\n                     started_at AS \"started_at?\", finished_at AS \"finished_at?\",\n                     lease_expires_at AS \"lease_expires_at?\", worker_id AS \"worker_id?\",\n                     last_error AS \"last_error?\", result AS \"result?\"\n                     FROM j",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id!",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "name!",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 2,
+        "name": "queue!",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 3,
+        "name": "key?",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 4,
+        "name": "payload!: Json<Box<RawValue>>",
+        "type_info": "Jsonb"
+      },
+      {
+        "ordinal": 5,
+        "name": "priority!",
+        "type_info": "Int4"
+      },
+      {
+        "ordinal": 6,
+        "name": "status!",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 7,
+        "name": "attempt!",
+        "type_info": "Int4"
+      },
+      {
+        "ordinal": 8,
+        "name": "max_attempts!",
+        "type_info": "Int4"
+      },
+      {
+        "ordinal": 9,
+        "name": "backoff_base_seconds!",
+        "type_info": "Int4"
+      },
+      {
+        "ordinal": 10,
+        "name": "backoff_cap_seconds!",
+        "type_info": "Int4"
+      },
+      {
+        "ordinal": 11,
+        "name": "run_at!",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 12,
+        "name": "created_at!",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 13,
+        "name": "updated_at!",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 14,
+        "name": "started_at?",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 15,
+        "name": "finished_at?",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 16,
+        "name": "lease_expires_at?",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 17,
+        "name": "worker_id?",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 18,
+        "name": "last_error?",
+        "type_info": "Jsonb"
+      },
+      {
+        "ordinal": 19,
+        "name": "result?",
+        "type_info": "Jsonb"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Int4",
+        "Jsonb",
+        "Timestamptz",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      true,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true
+    ]
+  },
+  "hash": "c794fc0906d42efbf294a396aad9b73e08171fdbeb399cb2660d488d9f4db61b"
+}

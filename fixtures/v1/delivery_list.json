@@ -1,0 +1,88 @@
+{
+  "deliveries": [
+    {
+      "attempt": 1,
+      "created_at": "2026-01-01T00:00:50Z",
+      "event": "job.cancelled",
+      "event_id": "01a22785-8f0b-7617-89f3-8cec7be6e750",
+      "id": "24b38294-9bfe-44ae-b2ba-43147135fbf5",
+      "job_id": "01a22785-8f0a-702d-8351-71d89ea755e5",
+      "last_response": {
+        "body": "receiver says 200",
+        "status": 200
+      },
+      "next_attempt_at": "2026-01-01T00:00:50Z",
+      "payload": {
+        "id": "01a22785-8f0b-7617-89f3-8cec7be6e750",
+        "job": {
+          "attempt": 0,
+          "finished_at": "2026-01-01T00:00:50Z",
+          "id": "01a22785-8f0a-702d-8351-71d89ea755e5",
+          "key": "email:43",
+          "last_error": null,
+          "max_attempts": 2,
+          "name": "send_email",
+          "payload": {
+            "to": "ada@example.com"
+          },
+          "queue": "default",
+          "result": null,
+          "started_at": null,
+          "status": "cancelled",
+          "worker_id": null
+        },
+        "occurred_at": "2026-01-01T00:00:50Z",
+        "retry": {
+          "will_retry": false
+        },
+        "type": "job.cancelled"
+      },
+      "status": "delivered",
+      "subscription_id": "01a22785-8eff-71d3-bc1c-2205a07c97b2",
+      "updated_at": "2026-01-01T00:00:50Z"
+    },
+    {
+      "attempt": 1,
+      "created_at": "2026-01-01T00:00:50Z",
+      "event": "job.succeeded",
+      "event_id": "01a22785-8f09-7466-a592-29e6d135351b",
+      "id": "48e0e872-8ede-4e76-8cea-060512fee929",
+      "job_id": "01a22785-8f08-7394-9758-8095577652c4",
+      "last_response": {
+        "body": "receiver says 200",
+        "status": 200
+      },
+      "next_attempt_at": "2026-01-01T00:00:50Z",
+      "payload": {
+        "id": "01a22785-8f09-7466-a592-29e6d135351b",
+        "job": {
+          "attempt": 1,
+          "finished_at": "2026-01-01T00:00:50Z",
+          "id": "01a22785-8f08-7394-9758-8095577652c4",
+          "key": "email:43",
+          "last_error": null,
+          "max_attempts": 2,
+          "name": "send_email",
+          "payload": {
+            "to": "ada@example.com"
+          },
+          "queue": "default",
+          "result": {
+            "message_id": "m-2"
+          },
+          "started_at": "2026-01-01T00:00:48Z",
+          "status": "succeeded",
+          "worker_id": "worker-1"
+        },
+        "occurred_at": "2026-01-01T00:00:50Z",
+        "retry": {
+          "will_retry": false
+        },
+        "type": "job.succeeded"
+      },
+      "status": "delivered",
+      "subscription_id": "01a22785-8eff-71d3-bc1c-2205a07c97b2",
+      "updated_at": "2026-01-01T00:00:50Z"
+    }
+  ]
+}

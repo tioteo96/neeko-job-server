@@ -1,0 +1,28 @@
+{
+  "id": "01a22785-8f06-744e-bdf9-3e9979650c68",
+  "job": {
+    "attempt": 2,
+    "finished_at": "2026-01-01T00:00:48Z",
+    "id": "01a22785-8f01-71c2-b9b4-baf9ddb054f7",
+    "key": "email:43",
+    "last_error": {
+      "message": "connection refused",
+      "type": "SMTPError"
+    },
+    "max_attempts": 2,
+    "name": "send_email",
+    "payload": {
+      "to": "ada@example.com"
+    },
+    "queue": "default",
+    "result": null,
+    "started_at": "2026-01-01T00:00:48Z",
+    "status": "dead",
+    "worker_id": "worker-1"
+  },
+  "occurred_at": "2026-01-01T00:00:48Z",
+  "retry": {
+    "will_retry": false
+  },
+  "type": "job.dead"
+}

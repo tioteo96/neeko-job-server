@@ -5,6 +5,7 @@ members = [
     "crates/neeko-store",
     "crates/neeko-api",
     "crates/neeko",
+    "crates/neeko-bench",
 ]
 
 [workspace.package]
@@ -20,10 +21,21 @@ neeko-store = { path = "crates/neeko-store" }
 neeko-api = { path = "crates/neeko-api" }
 
 anyhow = "1"
+base64 = "0.23"
+chacha20poly1305 = "0.11"
+chrono-tz = "0.10"
+croner = "5"
+hex = "0.4"
+hmac = "0.13"
+sha2 = "0.11"
+async-trait = "0.1"
 axum = "0.8"
+chrono = { version = "0.4", default-features = false, features = ["clock", "serde", "std"] }
 clap = { version = "4", features = ["derive", "env"] }
+rand = "0.8"
+reqwest = { version = "0.12", default-features = false, features = ["json", "stream", "rustls-tls"] }
 serde = { version = "1", features = ["derive"] }
-serde_json = "1"
+serde_json = { version = "1", features = ["raw_value"] }
 sqlx = { version = "0.8", default-features = false, features = [
     "runtime-tokio",
     "tls-rustls",
@@ -34,8 +46,11 @@ sqlx = { version = "0.8", default-features = false, features = [
     "migrate",
     "macros",
 ] }
+thiserror = "2"
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "signal", "sync", "time"] }
+tokio-stream = "0.1"
 tracing = "0.1"
+uuid = { version = "1", features = ["v4", "v7", "serde"] }
 tracing-subscriber = { version = "0.3", features = ["env-filter", "json", "fmt"] }
 
 [workspace.lints.rust]

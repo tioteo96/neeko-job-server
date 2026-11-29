@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM deliveries WHERE id IN (\n                     SELECT id FROM deliveries\n                      WHERE status = 'delivered' AND updated_at < $1\n                      LIMIT $2 FOR UPDATE SKIP LOCKED)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Timestamptz",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "48bb9c9440e4b43744fcecb6ae0b8c65bbf3d54c51b505789070e271e03f4b6d"
+}

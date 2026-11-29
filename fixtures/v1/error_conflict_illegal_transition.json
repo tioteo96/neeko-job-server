@@ -1,0 +1,9 @@
+{
+  "error": {
+    "details": {
+      "status": "cancelled"
+    },
+    "message": "cannot cancel a job that is cancelled",
+    "type": "conflict"
+  }
+}

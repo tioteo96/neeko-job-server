@@ -1,0 +1,19 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE deliveries\n                SET status = $3, next_attempt_at = $4, last_response = $5, locked_until = NULL,\n                    updated_at = $6\n              WHERE id = $1 AND attempt = $2 AND status IN ('pending', 'failed')",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Int4",
+        "Text",
+        "Timestamptz",
+        "Jsonb",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "630a5832bd8fa8afaadfa3cd2663b169b82e03928147fbe9f16fba578f2e3960"
+}

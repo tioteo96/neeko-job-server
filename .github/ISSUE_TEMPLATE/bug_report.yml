@@ -1,0 +1,32 @@
+name: Bug report
+description: Something neeko does differently from what docs/SPEC.md or docs/PROTOCOL.md says
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+      description: If the expectation comes from the spec, name the section.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: How to reproduce
+      description: The smallest sequence of requests (curl) or SDK calls that shows it. Remove tokens and secrets.
+      render: shell
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Versions
+      description: Server (`neeko --version` or the image tag), SDK, PostgreSQL.
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Relevant log lines
+      description: The server's JSON log lines for the request; `request_id` (the X-Request-Id response header) finds them.
+      render: json

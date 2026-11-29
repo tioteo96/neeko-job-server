@@ -1,0 +1,6 @@
+{
+  "error": {
+    "message": "this route needs the producer role; the token has worker",
+    "type": "forbidden"
+  }
+}

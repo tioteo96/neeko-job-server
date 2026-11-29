@@ -1,0 +1,18 @@
+{
+  "error": {
+    "details": {
+      "fields": [
+        {
+          "field": "name",
+          "message": "must be 1 to 200 characters"
+        },
+        {
+          "field": "priority",
+          "message": "must be between -1000 and 1000"
+        }
+      ]
+    },
+    "message": "validation failed: name: must be 1 to 200 characters; priority: must be between -1000 and 1000",
+    "type": "validation"
+  }
+}

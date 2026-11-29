@@ -1,0 +1,22 @@
+{
+  "subscriptions": [
+    {
+      "created_at": "2026-01-01T00:00:36Z",
+      "enabled": true,
+      "events": [
+        "job.cancelled",
+        "job.dead",
+        "job.failed",
+        "job.succeeded"
+      ],
+      "id": "01a22785-8eff-71d3-bc1c-2205a07c97b2",
+      "max_attempts": 8,
+      "names": [
+        "send_email"
+      ],
+      "timeout_seconds": 10,
+      "updated_at": "2026-01-01T00:00:36Z",
+      "url": "http://127.0.0.1:57117/hook"
+    }
+  ]
+}

@@ -1,0 +1,20 @@
+name: Feature request
+description: Something neeko should do that it does not
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What are you trying to do?
+      description: The situation, not the solution. neeko knows nothing about what jobs do, so describe it without your application's details.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: What would help?
+      description: If it changes the protocol or a guarantee, say which section of docs/SPEC.md it touches. Check the non-goals in §1.2 first.
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: How do you work around it today?

@@ -1,0 +1,20 @@
+{
+  "stats": [
+    {
+      "dead": 1,
+      "name": "resize_image",
+      "oldest_queued_age_seconds": null,
+      "queue": "default",
+      "queued": 0,
+      "running": 0
+    },
+    {
+      "dead": 0,
+      "name": "resize_image",
+      "oldest_queued_age_seconds": 3.0,
+      "queue": "media",
+      "queued": 1,
+      "running": 0
+    }
+  ]
+}

@@ -1,0 +1,7 @@
+{
+  "description": "X-Neeko-Signature = 'v1=' + hex(HMAC-SHA256(secret, '<timestamp>.<body>')). Every SDK's verification must accept exactly this.",
+  "secret": "whsec_test_0123456789abcdef",
+  "timestamp": 1767225600,
+  "body": "{\"id\":\"0195c6e0-0000-7000-8000-000000000001\",\"type\":\"job.succeeded\",\"occurred_at\":\"2026-01-01T00:00:00Z\",\"job\":{\"id\":\"0195c6e0-0000-7000-8000-000000000002\",\"name\":\"send_email\",\"queue\":\"default\",\"key\":null,\"payload\":{\"to\":\"ada@example.com\"},\"attempt\":1,\"max_attempts\":5,\"status\":\"succeeded\",\"started_at\":\"2025-12-31T23:59:58Z\",\"finished_at\":\"2026-01-01T00:00:00Z\",\"last_error\":null,\"result\":{\"message_id\":\"m-1\"},\"worker_id\":\"worker-1\"},\"retry\":{\"will_retry\":false}}",
+  "signature": "v1=32ebc12abfc4b945a1c71449c7e9cc0a61de800dd4f0b4e38155d1c2953b4703"
+}

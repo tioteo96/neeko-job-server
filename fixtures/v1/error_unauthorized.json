@@ -1,0 +1,6 @@
+{
+  "error": {
+    "message": "missing Authorization header",
+    "type": "unauthorized"
+  }
+}

@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE schedules\n                    SET next_run_at = $2, updated_at = $3,\n                        last_enqueued_at = CASE WHEN $4 THEN $3 ELSE last_enqueued_at END\n                  WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Timestamptz",
+        "Timestamptz",
+        "Bool"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "7db7add1968e7082b8cf3afc6e5e20bc72ecb68568e8be217d6ccc59d61645ba"
+}

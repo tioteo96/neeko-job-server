@@ -35,6 +35,7 @@ jobs:
           workspaces: server
       - run: cargo fmt --all --check
         working-directory: server
+      # --all-features also compiles the optional OpenTelemetry export
       - run: cargo clippy --all-targets --all-features -- -D warnings
         working-directory: server
       - run: cargo run -q -p neeko -- migrate
@@ -43,15 +44,59 @@ jobs:
         working-directory: server
 
   sdk:
-    name: python sdk (ruff, mypy, pytest)
+    name: python sdk (ruff, mypy, pytest and conformance against a real server)
     runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: sdk/python
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: neeko
+          POSTGRES_PASSWORD: neeko
+          POSTGRES_DB: neeko
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U neeko -d neeko"
+          --health-interval 2s --health-timeout 2s --health-retries 30
+    env:
+      NEEKO_REQUIRE_SERVER: "1"
     steps:
       - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: server
+      # The SDK's integration tests and the conformance suite start this binary.
+      - run: cargo run -q -p neeko -- migrate
+        working-directory: server
       - uses: astral-sh/setup-uv@v5
       - run: uv sync --quiet
+        working-directory: sdk/python
       - run: uv run ruff check .
+        working-directory: sdk/python
       - run: uv run mypy .
+        working-directory: sdk/python
       - run: uv run pytest -q
+        working-directory: sdk/python
+      - run: uv run pytest -q ../../tests/conformance
+        working-directory: sdk/python
+      - run: uv build
+        working-directory: sdk/python
+
+  image:
+    name: container image (build only)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/build-push-action@v6
+        with:
+          context: server
+          push: false
+          load: true
+          tags: neeko:ci
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+      - name: the image runs as non-root and knows its version
+        run: |
+          test "$(docker inspect --format '{{.Config.User}}' neeko:ci)" = nonroot
+          docker run --rm neeko:ci --version

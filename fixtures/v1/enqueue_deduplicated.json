@@ -1,0 +1,29 @@
+{
+  "deduplicated": true,
+  "job": {
+    "attempt": 0,
+    "backoff": {
+      "base_seconds": 10,
+      "cap_seconds": 10
+    },
+    "created_at": "2026-01-01T00:00:00Z",
+    "finished_at": null,
+    "id": "01a22785-8e82-751d-bd44-25cf1a331668",
+    "key": "email:42",
+    "last_error": null,
+    "lease_expires_at": null,
+    "max_attempts": 5,
+    "name": "send_email",
+    "payload": {
+      "to": "ada@example.com"
+    },
+    "priority": 0,
+    "queue": "default",
+    "result": null,
+    "run_at": "2026-01-01T00:00:00Z",
+    "started_at": null,
+    "status": "queued",
+    "updated_at": "2026-01-01T00:00:00Z",
+    "worker_id": null
+  }
+}

@@ -1,0 +1,11 @@
+{
+  "error": {
+    "details": {
+      "attempt": 1,
+      "current_attempt": 2,
+      "status": "succeeded"
+    },
+    "message": "attempt 1 is not live (job is succeeded, last attempt: 2)",
+    "type": "conflict"
+  }
+}

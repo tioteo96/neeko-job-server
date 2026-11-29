@@ -1,0 +1,52 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT queue, name,\n                      count(*) FILTER (WHERE status = 'queued')  AS \"queued!\",\n                      count(*) FILTER (WHERE status = 'running') AS \"running!\",\n                      count(*) FILTER (WHERE status = 'dead')    AS \"dead!\",\n                      extract(epoch FROM $1::timestamptz\n                              - min(run_at) FILTER (WHERE status = 'queued' AND run_at <= $1)\n                      )::float8 AS \"oldest_queued_age_seconds?\"\n                 FROM jobs\n                WHERE status IN ('queued', 'running', 'dead')\n                GROUP BY queue, name\n                ORDER BY queue, name",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "queue",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 1,
+        "name": "name",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 2,
+        "name": "queued!",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 3,
+        "name": "running!",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 4,
+        "name": "dead!",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 5,
+        "name": "oldest_queued_age_seconds?",
+        "type_info": "Float8"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Timestamptz"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "90d7100ae497620b1ad9a9d9c954fc85836c269abb91056d4782d56731346107"
+}

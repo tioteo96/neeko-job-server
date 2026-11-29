@@ -94,21 +94,21 @@ def page(title: str, desc: str, body: str, height: int) -> str:
 def architecture() -> str:
     b = ""
     # row 1: producers / workers / receivers
-    b += box(60, 30, 300, 80, "box", "Producers", "applications using the client library", 1, rx=10)
-    b += box(470, 30, 300, 80, "box", "Workers", "worker SDK running the application's handlers", 7, rx=10)
-    b += box(880, 30, 280, 80, "box", "Webhook receivers", "endpoints the application exposes", 8, rx=10)
+    b += box(60, 30, 300, 80, "box", "Producers", "applications using the SDK client", 1, rx=10)
+    b += box(470, 30, 300, 80, "box", "Workers", "SDK worker running the application's handlers", 7, rx=10)
+    b += box(880, 30, 280, 80, "box", "Webhook receivers", "verify the signature, then react", 8, rx=10)
 
     # server cluster
     b += '  <g transform="translate(40,200)">\n'
     b += '    <rect class="server" width="1130" height="330" rx="14"/>\n'
     b += '    <text class="title" x="16" y="24" style="text-anchor:start">neeko — the job server</text>\n'
-    b += '    <text class="sub" x="16" y="318" style="text-anchor:start">one container · stateless replicas share the store · the three background tasks run inside the same process, each tick under an advisory lock so replicas never double up</text>\n'
+    b += '    <text class="sub" x="16" y="318" style="text-anchor:start">one static container image · stateless replicas share the store · the three background tasks run inside the same process, each tick under an advisory lock so replicas never double up</text>\n'
     b += "  </g>\n"
-    b += box(80, 250, 1050, 70, "boxBold", "HTTP API (/v1)", "enqueue · claim with lease · heartbeat · ack / fail · cancel · retry · stats", 2)
-    b += box(80, 350, 320, 150, "boxBold", "Store — PostgreSQL", "jobs · attempts · schedules", 3, sub2="subscriptions · deliveries")
-    b += box(440, 350, 200, 70, "boxSoft", "Reaper", "expired leases → back in queue", 4)
-    b += box(665, 350, 220, 70, "boxSoft", "Scheduler", "cron ticks → enqueue", 5)
-    b += box(910, 350, 220, 70, "boxSoft", "Deliverer", "events → signed webhooks", 6)
+    b += box(80, 250, 1050, 70, "boxBold", "HTTP API (/v1)", "jobs: enqueue · cancel · retry · list  |  workers: claim (long-poll) · heartbeat · ack / fail  |  admin: schedules · subscriptions · stats  |  /metrics", 2)
+    b += box(80, 350, 320, 150, "boxBold", "Store — PostgreSQL", "jobs · attempts · schedules", 3, sub2="subscriptions · deliveries · tokens")
+    b += box(440, 350, 200, 70, "boxSoft", "Reaper", "every 5 s: expired leases → queue", 4)
+    b += box(665, 350, 220, 70, "boxSoft", "Scheduler", "every 5 s: due schedules → enqueue", 5)
+    b += box(910, 350, 220, 70, "boxSoft", "Deliverer", "every 1 s: events → signed webhooks", 6)
 
     # arrows row 1 → API
     b += '  <path class="arrow" d="M150,110 L150,250"/>\n' + step(150, 180, 1)
@@ -120,21 +120,23 @@ def architecture() -> str:
     b += '  <path class="arrow" d="M700,110 L700,250"/>\n' + step(700, 220, 4)
     b += '  <text class="edgeLbl" x="718" y="224"><tspan font-weight="700">4</tspan> ack, or fail (retry / no retry)</text>\n'
     # API ↔ store
-    b += '  <path class="arrow" d="M240,320 L240,350"/>\n'
-    b += '  <text class="edgeLbl" x="250" y="340">every transition is one transaction</text>\n'
+    b += '  <path class="arrow" d="M100,320 L100,350"/>\n'
+    b += '  <text class="edgeLbl" x="108" y="340">each transition = one transaction</text>\n'
+    b += '  <path class="arrowDot" d="M300,350 L300,320"/>\n'
+    b += '  <text class="edgeLbl" x="308" y="340" font-style="italic" fill="#64748b">wake-ups for waiting claims</text>\n'
     # reaper → store
     b += '  <path class="arrow" d="M440,385 L400,385"/>\n' + step(420, 368, 5)
     b += '  <text class="edgeLbl" x="440" y="438"><tspan font-weight="700">5</tspan> expired lease → back to the queue</text>\n'
     b += '  <text class="edgeLbl" x="440" y="452">with backoff, or dead letter</text>\n'
     # scheduler → store
-    b += '  <path class="arrow" d="M775,420 L775,462 L400,462"/>\n' + step(590, 462, 6)
-    b += '  <text class="edgeLbl" x="608" y="478">schedule tick enqueues a job</text>\n'
+    b += '  <path class="arrow" d="M775,420 L775,462 L400,462"/>\n' + step(650, 462, 6)
+    b += '  <text class="edgeLbl" x="668" y="478">schedule tick enqueues a job</text>\n'
     # store → deliverer (reads pending) → receivers, around the outside
     b += '  <path class="arrowDot" d="M400,486 L1020,486 L1020,420"/>\n'
-    b += '  <text class="edgeLbl" x="1000" y="480" text-anchor="end" font-style="italic" fill="#64748b">reads pending deliveries</text>\n'
-    b += '  <path class="arrow" d="M1130,385 L1192,385 L1192,70 L1160,70"/>\n' + step(1192, 230, 7)
-    b += '  <text class="edgeLbl" x="1176" y="234" text-anchor="end">job.succeeded / failed / dead</text>\n'
-    b += '  <text class="edgeLbl" x="1176" y="248" text-anchor="end" font-style="italic" fill="#64748b">signed, retried</text>\n'
+    b += '  <text class="edgeLbl" x="1000" y="480" text-anchor="end" font-style="italic" fill="#64748b">leases due deliveries</text>\n'
+    b += '  <path class="arrow" d="M1130,385 L1192,385 L1192,70 L1160,70"/>\n' + step(1192, 166, 7)
+    b += '  <text class="edgeLbl" x="1162" y="170" text-anchor="end">job.succeeded / failed / dead / cancelled</text>\n'
+    b += '  <text class="edgeLbl" x="1162" y="184" text-anchor="end" font-style="italic" fill="#64748b">signed · retried with backoff</text>\n'
 
     flow = [
         "1 An application enqueues a job: a name, a JSON payload and, optionally, a key. If a job with that key is already waiting, the server answers with "
@@ -142,8 +144,8 @@ def architecture() -> str:
         "3 While the handler runs, the worker heartbeats to extend the lease.  4 When the handler finishes the worker acks; when it raises, the worker reports a "
         "failure and whether a retry makes sense.  5 Failed attempts go back to the queue after a growing delay; after the last allowed attempt, or when the "
         "handler said not to retry, the job becomes a dead letter an operator can inspect and re-run. A worker that dies mid-job is caught by the reaper when the "
-        "lease runs out.  6 Schedules turn cron expressions into enqueues.  7 When a job succeeds, fails or dies, the deliverer tells subscribed endpoints with "
-        "a signed webhook.",
+        "lease runs out.  6 Schedules turn cron expressions into enqueues.  7 When a job succeeds, fails, dies or is cancelled, the deliverer tells subscribed "
+        "endpoints with a signed webhook.",
     ]
     owns = [
         "The SERVER owns the job layer: storing every job and its status, the per-key rules (one waiting and one running job per key), leases and the reaper, "
@@ -154,14 +156,14 @@ def architecture() -> str:
         "before acking), and what to do when a webhook arrives.",
     ]
     notes = [
-        "Any service that can speak HTTP. The Python client library wraps the calls; other languages follow docs/PROTOCOL.md. A producer never talks to a worker directly.",
-        "The only way in. JSON over HTTP, a bearer token with a role (producer, worker, admin). Every call that changes a job runs as one database transaction, so a crash can never leave a half-done transition.",
-        "PostgreSQL 16 is the single dependency. Jobs are rows; a worker claims by locking a row other workers skip; the key rules are indexes, not application code. Replicas of the server share the one database.",
-        "Every few seconds: running jobs whose lease has expired are treated as a failed attempt and put back in the queue (or marked dead if it was the last attempt). This is how a crashed worker's job survives.",
-        "Every few seconds: schedules that are due enqueue their job template. A schedule that was missed while the server was down fires once, not once per missed tick. Scheduled jobs get a key so a slow run never piles up behind itself.",
-        "Posts each job event to every matching subscription with an HMAC signature and a timestamp, retrying with backoff; after the last attempt a delivery is marked dead and can be re-sent. Events carry status and metadata, not the job's output.",
-        "A process running the worker SDK with the application's handlers registered by job name. It only claims names it knows, heartbeats while a handler runs, and finishes running handlers before shutting down.",
-        "Endpoints the application exposes to be told that a job finished. They verify the signature and timestamp (the SDK ships a helper) and must tolerate duplicate and out-of-order events.",
+        "Any service that can speak HTTP. The Python SDK's Client wraps the calls (async, with a blocking facade for scripts); other languages follow docs/PROTOCOL.md. The client repeats a call once after a connection error or a 5xx, but only when a repeat is harmless: an enqueue with a key is, an enqueue without one is not and raises instead. A producer never talks to a worker directly.",
+        "The only way in. JSON over HTTP, a bearer token with a role (producer, worker, admin); tokens are created and revoked with the CLI and only their hashes are stored. Every call that changes a job runs as one database transaction, so a crash can never leave a half-done transition. /healthz, /readyz and /metrics (Prometheus) need no token; every request gets a request id that appears in the logs. A claim that finds nothing can wait (long-poll, up to 30 s): it is woken the moment a job appears on its queue and re-checks every second regardless, holding no database connection while it waits.",
+        "PostgreSQL 16 is the single dependency: jobs, attempts, schedules, subscriptions, deliveries and token hashes. Jobs are rows; a worker claims by locking a row other workers skip; the key rules are indexes, not application code. Enqueue, claim, heartbeat, ack and fail are each a single SQL statement: one round trip; the same statement writes the event rows for subscribers, so a transition and its event are saved together or not at all. Replicas of the server share the one database and pass each other wake-ups through LISTEN/NOTIFY (one channel, sent after the commit, a few milliseconds of them batched together).",
+        "Every 5 seconds: running jobs whose lease has expired are treated as a failed attempt and put back in the queue after a backoff (or marked dead if it was the last attempt). This is how a crashed worker's job survives. Only one replica reaps at a time (an advisory lock); an operator can also run it once by hand from the CLI.",
+        "Every 5 seconds: schedules whose fire time has passed enqueue their job template. A schedule is a five-field cron expression evaluated in an IANA time zone (a daily job still runs once on the days the clocks change). After downtime a schedule fires once, not once per missed tick, or not at all if it is marked skip_missed. Scheduled jobs get the key schedule:<name>, so a run that has not started absorbs the next tick instead of piling up. Schedules can be paused, resumed and run now.",
+        "Every second: posts each due job event to its subscription's URL with an HMAC-SHA256 signature over the timestamp and body. Anything but a 2xx in time is retried with the same backoff as jobs; after the last attempt a delivery is marked dead, stays visible with the receiver's last answer, and can be re-sent. At most 10 are in flight per subscription and each is sent on its own, so a slow receiver delays only itself. Signing secrets are stored encrypted. Events carry status and metadata, not the job's output.",
+        "A process running the SDK's Worker with the application's handlers registered by job name. It claims only the names it has handlers for, as many jobs as it has free slots, and heartbeats every third of the lease while a handler runs. If the server says the attempt is no longer the live one, it cancels the handler and reports nothing. A handler that raises is retried by the server; one that raises Discard is not. On SIGTERM it stops claiming and lets running handlers finish (30 s by default) before exiting.",
+        "Endpoints the application exposes to be told that a job succeeded, failed (a retry is scheduled), died or was cancelled. They verify the signature over the raw body and reject old timestamps (the SDK ships neeko.webhooks.verify), answer 2xx quickly, deduplicate on the event id because delivery is at-least-once, and do not rely on arrival order.",
     ]
     text, nh = notes_block([("Flow", flow, False), ("Who owns what", owns, False), ("Notes", notes, True)])
     NOTES_Y = 560
@@ -191,41 +193,43 @@ def job_states() -> str:
     b += '  <text class="edgeLbl" x="208" y="128" font-style="italic" fill="#64748b">or: a schedule tick</text>\n'
     # claim
     b += '  <path class="arrow" d="M300,185 L500,185"/>\n' + step(400, 170, 2)
-    b += '  <text class="edgeLbl" x="400" y="150" text-anchor="middle">claim (worker) · key not running · run_at ≤ now</text>\n'
+    b += '  <text class="edgeLbl" x="400" y="146" text-anchor="middle">claim (worker) · key not running · run_at ≤ now</text>\n'
     # fail with retry: running → queued (lower arc)
     b += '  <path class="arrow" d="M500,225 C 450,290 350,290 300,225"/>\n' + step(400, 273, 4)
-    b += '  <text class="edgeLbl" x="420" y="296" text-anchor="middle">fail, retry allowed, attempts left (worker)</text>\n'
-    b += '  <text class="edgeLbl" x="420" y="310" text-anchor="middle" font-style="italic" fill="#64748b">run_at = now + backoff</text>\n'
+    b += '  <text class="edgeLbl" x="400" y="302" text-anchor="middle">fail, retry allowed, attempts left (worker)</text>\n'
+    b += '  <text class="edgeLbl" x="400" y="316" text-anchor="middle" font-style="italic" fill="#64748b">run_at = now + backoff</text>\n'
     # lease expired: running → queued (dashed, further down)
-    b += '  <path class="arrowDot" d="M560,240 C 520,350 280,350 240,240"/>\n' + step(400, 322, 6)
-    b += '  <text class="edgeLbl" x="420" y="346" text-anchor="middle">lease expired (reaper) — counts as a failed attempt</text>\n'
+    b += '  <path class="arrowDot" d="M560,240 C 540,400 260,400 240,240"/>\n' + step(400, 360, 6)
+    b += '  <text class="edgeLbl" x="460" y="386" text-anchor="middle">lease expired (reaper) — counts as a failed attempt</text>\n'
     # heartbeat self loop
     b += '  <path class="arrow" d="M640,160 C 640,120 700,120 700,160"/>\n' + step(670, 112, 3)
-    b += '  <text class="edgeLbl" x="690" y="116">heartbeat (worker) · extends the lease</text>\n'
+    b += '  <text class="edgeLbl" x="650" y="116" text-anchor="end">heartbeat (worker) · extends the lease</text>\n'
     # ack → succeeded
     b += '  <path class="arrow" d="M720,185 C 800,185 840,100 920,100"/>\n' + step(820, 128, 5)
-    b += '  <text class="edgeLbl" x="760" y="168">ack (worker)</text>\n'
+    b += '  <text class="edgeLbl" x="800" y="100" text-anchor="end">ack (worker)</text>\n'
     # fail no retry → dead
     b += '  <path class="arrow" d="M720,215 C 800,215 840,300 920,300"/>\n' + step(820, 272, 7)
     b += '  <text class="edgeLbl" x="905" y="326" text-anchor="end">fail with no retry · attempts exhausted ·</text>\n'
-    b += '  <text class="edgeLbl" x="905" y="340" text-anchor="end">lease expired on the last attempt</text>\n'
+    b += '  <text class="edgeLbl" x="905" y="340" text-anchor="end">lease expired on the last attempt ·</text>\n'
+    b += '  <text class="edgeLbl" x="905" y="354" text-anchor="end">a retry whose key is already queued again</text>\n'
     # cancel
     b += '  <path class="arrow" d="M190,240 L190,360"/>\n' + step(190, 300, 8)
-    b += '  <text class="edgeLbl" x="172" y="304" text-anchor="end">cancel (producer / admin)</text>\n'
+    b += '  <text class="edgeLbl" x="172" y="298" text-anchor="end">cancel</text>\n'
+    b += '  <text class="edgeLbl" x="172" y="312" text-anchor="end">(producer / admin)</text>\n'
     # retry dead → queued (dashed, around the outside, into queued's left edge)
     b += '  <path class="arrowDot" d="M1030,340 L1030,470 L40,470 L40,200 L80,200"/>\n' + step(600, 470, 9)
     b += '  <text class="edgeLbl" x="618" y="462">retry (admin): dead → queued, attempt counter continues</text>\n'
 
     notes = [
-        "enqueue. Producer. Server validates, then: no key → insert; key present and a queued job with that key exists → return it with deduplicated: true; otherwise insert. A schedule tick is the same transition with the schedule's template.",
+        "enqueue. Producer. Server validates, then: no key → insert; key present and a queued job with that key exists → return it with deduplicated: true; otherwise insert. A schedule tick (or run-now) is the same transition with the schedule's template and the key schedule:<name>. Not an event.",
         "claim. Worker. Server picks, inside one transaction, the oldest highest-priority queued jobs in the queue whose run_at has passed, whose name the worker handles, and whose key has no running job; increments attempt; sets running, the lease and the worker id; writes the attempt row.",
-        "heartbeat. Worker. Only if the attempt number is still the live one; otherwise 409 and the worker must stop reporting on that job. Extends lease_expires_at.",
-        "fail with retry. Worker, and only while the attempt is live. If retry is allowed and attempt < max_attempts the job goes back to queued with run_at = now + backoff (exponential, capped, with full jitter) and last_error set; the attempt row is closed as failed.",
+        "heartbeat. Worker, every third of the lease. Only if the attempt number is still the live one; otherwise 409, and the SDK cancels the handler and reports nothing more for that attempt. Sets lease_expires_at = now + lease_seconds. An attempt stays live until the reaper acts on it, so a heartbeat that arrives after the lease ran out but before the reaper still rescues the job.",
+        "fail with retry. Worker, and only while the attempt is live. If retry is allowed, attempt < max_attempts and no other job with the same key is already queued, the job goes back to queued with run_at = now + backoff (exponential, capped, with full jitter) and last_error set; the attempt row is closed as failed. Writes the job.failed event.",
         "ack. Worker, attempt live. Stores the optional small result, sets finished_at, closes the attempt row as succeeded, writes the job.succeeded event.",
-        "lease expired. The reaper, every few seconds. A running job whose lease has passed is treated exactly like a failed attempt with error type lease_expired: back to queued with backoff, or dead if that was the last attempt. A worker that comes back later gets 409 on its next call.",
-        "fail without retry. Worker said retry: false (the SDK raises Discard for payloads it can never process), or attempts are exhausted, or the lease expired on the last attempt. Writes the job.dead event. Dead jobs are kept until an operator retries or deletes them.",
+        "lease expired. The reaper, every few seconds. A running job whose lease has passed is treated exactly like a failed attempt with error type lease_expired: back to queued with backoff (a job.failed event), or dead if that was the last attempt (job.dead). A worker that comes back later gets 409 on its next call.",
+        "fail without retry. Worker said retry: false (the SDK raises Discard for payloads it can never process), or attempts are exhausted, or the lease expired on the last attempt. Also: a retry is due but another job with the same key was queued in the meantime. Only one job per key may wait, so the queued one stands in for the retry and this one goes to dead, with last_error.superseded_by naming it. Writes the job.dead event. Dead jobs are kept until an operator retries or deletes them.",
         "cancel. Producer or admin. Only from queued; anything else is 409. Writes the job.cancelled event.",
-        "retry. Admin, from dead only. max_attempts is raised so at least one more attempt is allowed, run_at = now, status queued; the attempt counter keeps counting so the history stays readable.",
+        "retry. Admin, from dead only. max_attempts is raised so at least one more attempt is allowed, run_at = now, status queued; the attempt counter keeps counting so the history stays readable. Refused with 409 while another job with the same key is queued. Not an event.",
     ]
     text, nh = notes_block([("Transitions (who asks, what the server checks)", notes, True)])
     NOTES_Y = 520

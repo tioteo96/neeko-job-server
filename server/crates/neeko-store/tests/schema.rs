@@ -10,7 +10,7 @@ fn database_url() -> String {
 
 #[tokio::test]
 async fn migrations_apply_and_create_the_schema() {
-    let pool = neeko_store::connect(&database_url(), 2)
+    let pool = neeko_store::connect(&database_url(), &neeko_store::PoolConfig::default())
         .await
         .expect("connect");
     neeko_store::migrate(&pool).await.expect("migrate");

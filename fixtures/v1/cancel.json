@@ -1,0 +1,26 @@
+{
+  "job": {
+    "attempt": 0,
+    "backoff": {
+      "base_seconds": 5,
+      "cap_seconds": 600
+    },
+    "created_at": "2026-01-01T00:00:33Z",
+    "finished_at": "2026-01-01T00:00:33Z",
+    "id": "01a22785-8eef-7481-9d28-d77b32e34179",
+    "key": null,
+    "last_error": null,
+    "lease_expires_at": null,
+    "max_attempts": 5,
+    "name": "resize_image",
+    "payload": {},
+    "priority": 0,
+    "queue": "media",
+    "result": null,
+    "run_at": "2026-01-01T00:00:33Z",
+    "started_at": null,
+    "status": "cancelled",
+    "updated_at": "2026-01-01T00:00:33Z",
+    "worker_id": null
+  }
+}

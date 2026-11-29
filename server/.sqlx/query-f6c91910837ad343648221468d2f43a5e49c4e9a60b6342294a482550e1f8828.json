@@ -1,0 +1,146 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH ins AS (\n                INSERT INTO jobs (id, name, queue, key, payload, priority, status, max_attempts,\n                                  backoff_base_seconds, backoff_cap_seconds, run_at, created_at, updated_at)\n                VALUES ($1, $2, $3, $4, $5, $6, 'queued', $7, $8, $9, $10, $11, $11)\n                ON CONFLICT (key) WHERE status = 'queued' AND key IS NOT NULL DO NOTHING\n                RETURNING *\n              ), j AS (\n                SELECT * FROM ins\n                UNION ALL\n                SELECT * FROM jobs\n                 WHERE key = $4 AND status = 'queued' AND NOT EXISTS (SELECT 1 FROM ins)\n              ) SELECT id AS \"id!\", name AS \"name!\", queue AS \"queue!\", key AS \"key?\",\n                     payload AS \"payload!: Json<Box<RawValue>>\", priority AS \"priority!\",\n                     status AS \"status!\", attempt AS \"attempt!\", max_attempts AS \"max_attempts!\",\n                     backoff_base_seconds AS \"backoff_base_seconds!\",\n                     backoff_cap_seconds AS \"backoff_cap_seconds!\",\n                     run_at AS \"run_at!\", created_at AS \"created_at!\", updated_at AS \"updated_at!\",\n                     started_at AS \"started_at?\", finished_at AS \"finished_at?\",\n                     lease_expires_at AS \"lease_expires_at?\", worker_id AS \"worker_id?\",\n                     last_error AS \"last_error?\", result AS \"result?\"\n                     FROM j",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id!",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "name!",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 2,
+        "name": "queue!",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 3,
+        "name": "key?",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 4,
+        "name": "payload!: Json<Box<RawValue>>",
+        "type_info": "Jsonb"
+      },
+      {
+        "ordinal": 5,
+        "name": "priority!",
+        "type_info": "Int4"
+      },
+      {
+        "ordinal": 6,
+        "name": "status!",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 7,
+        "name": "attempt!",
+        "type_info": "Int4"
+      },
+      {
+        "ordinal": 8,
+        "name": "max_attempts!",
+        "type_info": "Int4"
+      },
+      {
+        "ordinal": 9,
+        "name": "backoff_base_seconds!",
+        "type_info": "Int4"
+      },
+      {
+        "ordinal": 10,
+        "name": "backoff_cap_seconds!",
+        "type_info": "Int4"
+      },
+      {
+        "ordinal": 11,
+        "name": "run_at!",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 12,
+        "name": "created_at!",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 13,
+        "name": "updated_at!",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 14,
+        "name": "started_at?",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 15,
+        "name": "finished_at?",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 16,
+        "name": "lease_expires_at?",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 17,
+        "name": "worker_id?",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 18,
+        "name": "last_error?",
+        "type_info": "Jsonb"
+      },
+      {
+        "ordinal": 19,
+        "name": "result?",
+        "type_info": "Jsonb"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Text",
+        "Text",
+        "Jsonb",
+        "Int4",
+        "Int4",
+        "Int4",
+        "Int4",
+        "Timestamptz",
+        "Timestamptz"
+      ]
+    },
+    "nullable": [
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "f6c91910837ad343648221468d2f43a5e49c4e9a60b6342294a482550e1f8828"
+}

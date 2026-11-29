@@ -1,0 +1,121 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH free AS (\n                 SELECT s.id,\n                        $2::int - (SELECT count(*) FROM deliveries b\n                                    WHERE b.subscription_id = s.id AND b.locked_until >= $1\n                                      AND b.status IN ('pending', 'failed')) AS slots\n                   FROM subscriptions s\n                  WHERE s.enabled\n               ), picked AS (\n                 SELECT due.id\n                   FROM free\n                  CROSS JOIN LATERAL (\n                        SELECT d.id FROM deliveries d\n                         WHERE d.subscription_id = free.id AND d.status IN ('pending', 'failed')\n                           AND d.next_attempt_at <= $1\n                           AND (d.locked_until IS NULL OR d.locked_until < $1)\n                         ORDER BY d.seq\n                         LIMIT greatest(free.slots, 0)) due\n                  LIMIT $3\n               )\n               UPDATE deliveries d\n                  SET attempt = d.attempt + 1, updated_at = $1,\n                      locked_until = $1::timestamptz + make_interval(secs => s.timeout_seconds + $4::int)\n                 FROM picked, subscriptions s\n                WHERE d.id = picked.id AND s.id = d.subscription_id\n            RETURNING d.id, d.subscription_id, d.event_id, d.event, d.job_id, d.payload, d.attempt,\n                      d.status, d.next_attempt_at, d.last_response, d.created_at, d.updated_at,\n                      d.seq, s.url, s.secret_ciphertext, s.timeout_seconds, s.max_attempts",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "subscription_id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 2,
+        "name": "event_id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 3,
+        "name": "event",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 4,
+        "name": "job_id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 5,
+        "name": "payload",
+        "type_info": "Jsonb"
+      },
+      {
+        "ordinal": 6,
+        "name": "attempt",
+        "type_info": "Int4"
+      },
+      {
+        "ordinal": 7,
+        "name": "status",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 8,
+        "name": "next_attempt_at",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 9,
+        "name": "last_response",
+        "type_info": "Jsonb"
+      },
+      {
+        "ordinal": 10,
+        "name": "created_at",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 11,
+        "name": "updated_at",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 12,
+        "name": "seq",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 13,
+        "name": "url",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 14,
+        "name": "secret_ciphertext",
+        "type_info": "Bytea"
+      },
+      {
+        "ordinal": 15,
+        "name": "timeout_seconds",
+        "type_info": "Int4"
+      },
+      {
+        "ordinal": 16,
+        "name": "max_attempts",
+        "type_info": "Int4"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Timestamptz",
+        "Int4",
+        "Int8",
+        "Int4"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "401a6a9ea8b62ad9883711d57d810b0bff1d6d659b5a17037475e05c4bc58a75"
+}

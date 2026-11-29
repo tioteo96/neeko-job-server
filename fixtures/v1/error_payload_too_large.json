@@ -1,0 +1,10 @@
+{
+  "error": {
+    "details": {
+      "actual": 66011,
+      "limit": 65536
+    },
+    "message": "payload is 66011 bytes; the limit is 65536",
+    "type": "payload_too_large"
+  }
+}

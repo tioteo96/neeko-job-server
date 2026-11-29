@@ -1,0 +1,35 @@
+{
+  "schedule": {
+    "created_at": "2026-01-01T00:00:36Z",
+    "cron": "0 3 * * *",
+    "enabled": true,
+    "id": "01a22785-8efc-7257-b244-72e47e23fb81",
+    "job": {
+      "backoff": {
+        "base_seconds": 5,
+        "cap_seconds": 600
+      },
+      "key": null,
+      "max_attempts": 5,
+      "name": "build_report",
+      "payload": {
+        "kind": "daily"
+      },
+      "priority": 0,
+      "queue": "reports"
+    },
+    "last_enqueued_at": null,
+    "name": "nightly-report",
+    "next_fire_times": [
+      "2026-01-01T02:00:00Z",
+      "2026-01-02T02:00:00Z",
+      "2026-01-03T02:00:00Z",
+      "2026-01-04T02:00:00Z",
+      "2026-01-05T02:00:00Z"
+    ],
+    "next_run_at": "2026-01-01T02:00:00Z",
+    "skip_missed": false,
+    "timezone": "Europe/Berlin",
+    "updated_at": "2026-01-01T00:00:36Z"
+  }
+}

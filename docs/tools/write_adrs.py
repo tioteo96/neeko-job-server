@@ -107,6 +107,8 @@ ADRS = [
         "MIT.",
         "Permissive reuse; no copyleft obligations for adopters.",
     ),
+    # ADR-0011 (subscription secrets encrypted at rest, 2026-11-29) and later ADRs are
+    # written by hand in the same format: this script dates everything 2026-11-28.
 ]
 
 out = Path(__file__).resolve().parents[1] / "adr"

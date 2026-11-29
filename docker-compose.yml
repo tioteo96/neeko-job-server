@@ -15,18 +15,30 @@ services:
     volumes:
       - neeko-db:/var/lib/postgresql/data
 
+  # The image's default command applies pending migrations, then serves.
   server:
     build: ./server
-    profiles: ["server"] # `docker compose --profile server up` — not started by `make db`
+    image: neeko-server:dev
     environment:
       DATABASE_URL: postgres://neeko:neeko@db:5432/neeko
       LOG_FORMAT: pretty
+      # Development only: three fixed tokens. Real deployments create managed tokens
+      # with `neeko tokens bootstrap` / `neeko tokens create` (docs/DEPLOY.md).
+      BOOTSTRAP_TOKENS: producer:dev-producer,worker:dev-worker,admin:dev-admin
+      # Development only: encrypts subscription secrets at rest (SPEC §9, ADR-011).
+      # Generate a real one with `openssl rand -base64 32`.
+      SECRETS_KEY: bmVla28tZGV2ZWxvcG1lbnQta2V5LW5vdC1zZWNyZXQ=
     ports:
       - "8080:8080"
+    extra_hosts:
+      # lets webhooks reach a receiver running on the host (examples/receiver_*.py)
+      - "host.docker.internal:host-gateway"
     depends_on:
       db:
         condition: service_healthy
-    command: ["serve"]
+    # at least the SDK worker's grace period would matter for workers; the server
+    # itself stops within a second or two
+    stop_grace_period: 10s
 
 volumes:
   neeko-db:

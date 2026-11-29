@@ -1,0 +1,59 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT j.id, j.attempt, j.max_attempts, j.backoff_base_seconds,\n                          j.backoff_cap_seconds, j.lease_expires_at AS \"lease_expires_at!\",\n                          b.id AS \"blocker?\"\n                     FROM jobs j\n                     LEFT JOIN LATERAL (\n                          SELECT q.id FROM jobs q\n                           WHERE q.key = j.key AND q.status = 'queued' LIMIT 1) b ON true\n                    WHERE j.status = 'running' AND j.lease_expires_at < $1\n                    ORDER BY j.lease_expires_at\n                    LIMIT $2\n                      FOR UPDATE OF j SKIP LOCKED",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "attempt",
+        "type_info": "Int4"
+      },
+      {
+        "ordinal": 2,
+        "name": "max_attempts",
+        "type_info": "Int4"
+      },
+      {
+        "ordinal": 3,
+        "name": "backoff_base_seconds",
+        "type_info": "Int4"
+      },
+      {
+        "ordinal": 4,
+        "name": "backoff_cap_seconds",
+        "type_info": "Int4"
+      },
+      {
+        "ordinal": 5,
+        "name": "lease_expires_at!",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 6,
+        "name": "blocker?",
+        "type_info": "Uuid"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Timestamptz",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      false
+    ]
+  },
+  "hash": "4d43c359be7f8799bfa9d29d7c36e6c2b730a466fc2167de5e68ebb863049de6"
+}

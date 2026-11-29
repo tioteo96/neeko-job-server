@@ -40,7 +40,13 @@ select = ["E", "F", "I", "UP", "B", "SIM", "RUF"]
 python_version = "3.12"
 strict = true
 files = ["src", "tests"]
+mypy_path = "src"
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
 testpaths = ["tests"]
+markers = ["integration: needs a running neeko server (see tests/integration/conftest.py)"]
+# Import the package from the source tree, not through the editable install's .pth
+# file (which some systems hide from the interpreter).
+pythonpath = ["src"]

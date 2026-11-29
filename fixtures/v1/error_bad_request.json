@@ -1,0 +1,6 @@
+{
+  "error": {
+    "message": "invalid request body: unknown field `colour`, expected one of `name`, `payload`, `queue`, `key`, `priority`, `run_at`, `max_attempts`, `backoff` at line 1 column 9",
+    "type": "bad_request"
+  }
+}

@@ -1,0 +1,27 @@
+{
+  "id": "01a22785-8f09-7466-a592-29e6d135351b",
+  "job": {
+    "attempt": 1,
+    "finished_at": "2026-01-01T00:00:50Z",
+    "id": "01a22785-8f08-7394-9758-8095577652c4",
+    "key": "email:43",
+    "last_error": null,
+    "max_attempts": 2,
+    "name": "send_email",
+    "payload": {
+      "to": "ada@example.com"
+    },
+    "queue": "default",
+    "result": {
+      "message_id": "m-2"
+    },
+    "started_at": "2026-01-01T00:00:48Z",
+    "status": "succeeded",
+    "worker_id": "worker-1"
+  },
+  "occurred_at": "2026-01-01T00:00:50Z",
+  "retry": {
+    "will_retry": false
+  },
+  "type": "job.succeeded"
+}

@@ -1,6 +1,6 @@
 # neeko — specification
 
-**Status:** released as **v0.1.0**; everything in this document is implemented. This
+**Status:** released (current version **v0.1.1**); everything in this document is implemented. This
 document is the source of truth: when code and spec disagree, fix one of them in the
 same change.
 Decisions with their reasoning live in [`adr/`](adr/); this file states *what*.
@@ -484,8 +484,9 @@ they apply exactly the rules of §4:
 | `neeko schedules list` · `show ID` · `create --name N --cron C [--timezone UTC] --job-name J [--payload JSON] [--queue Q] [--key K] [--priority P] [--max-attempts M] [--skip-missed]` · `pause ID` · `resume ID` · `run-now ID` · `delete ID` | §11 |
 | `neeko subscriptions list` · `show ID` · `create --url U --secret S --events a,b [--names x,y] [--timeout-seconds T] [--max-attempts M]` · `pause ID` · `resume ID` · `delete ID` | §12; `create` needs `SECRETS_KEY`, and takes the secret from `NEEKO_SUBSCRIPTION_SECRET` if `--secret` is not given |
 | `neeko deliveries list SUBSCRIPTION_ID [--status S] [--limit 50]` · `redeliver ID` | §12.5 |
-| `neeko tokens bootstrap [--name N]` | create the first admin token; refused while a valid admin token exists |
-| `neeko tokens create --name N --role producer\|worker\|admin` · `list` · `revoke ID` | §9. A token is printed once, at creation. |
+| `neeko tokens bootstrap [--name N] [--from-env VAR]` | create the first admin token; refused while a valid admin token exists |
+| `neeko tokens generate` | print a new random token without registering it; needs no database |
+| `neeko tokens create --name N --role producer\|worker\|admin [--from-env VAR]` · `list` · `revoke ID` | §9. A token is printed once, at creation. With `--from-env` the token is taken from that environment variable instead (it must have the shape `generate` produces) and is never printed; registering one that is already registered with the same role succeeds and changes nothing. |
 | `neeko stats` | the table behind `GET /v1/stats` |
 | `neeko reap-once` | one reaper run, now |
 | `neeko retention --older-than-days N [--dry-run]` | delete `succeeded` and `cancelled` jobs and `delivered` deliveries that finished more than N days ago, in batches of 1,000. `dead` jobs and deliveries are never deleted by it. |
@@ -499,7 +500,9 @@ they apply exactly the rules of §4:
   characters (49 characters, matching `neeko_[A-Za-z0-9_-]{43}`). The prefix is not
   secret; it lets secret scanners and people recognise a neeko token. Only the
   SHA-256 hash of the whole token is stored (`api_tokens`); the token is shown once, when it is created,
-  by the CLI. Each has a name, one role, and can be revoked. There is no HTTP API for
+  by the CLI. (Where the CLI's output is logged, the token is instead generated
+  separately, kept in a secret store and registered with `--from-env`, so it is never
+  printed: §8.1.) Each has a name, one role, and can be revoked. There is no HTTP API for
   managing tokens: `neeko tokens bootstrap | create | list | revoke` works on the
   database directly, which is also how the first admin token comes to exist.
 - **Verification is cached.** A server looks a token's hash up in the database and
@@ -875,6 +878,7 @@ compiled in; the published image is built without it.
 | 2026-11-28 | SemVer, `/v1` in the path | ADR-009 |
 | 2026-11-28 | MIT | ADR-010 |
 | 2026-11-28 | Step 2, learned while building: one NOTIFY channel with the queue in the payload (per-queue channels cannot exist: 63-byte names), sent outside the transaction and coalesced (in-transaction NOTIFY halved enqueue throughput); time from the process clock, passed to every statement; a retry that would break debounce goes to `dead` with `superseded_by`; an expired lease stays live until reaped; raw-body limit = payload limit + 4096; `deduplicated` always present; list `limit` ≤ 1000; `DATABASE_STATEMENT_CACHE`, `DATABASE_ACQUIRE_TIMEOUT_SECONDS` | §2, §3, §4.1, §5, §7.1, §8 |
+| 2026-11-30 | v0.1.1: `tokens generate` and `--from-env`, so a token can be created where output is logged (a container task) without ever being printed | §8.1, §9 |
 | 2026-11-29 | Tokens carry the prefix `neeko_`, so a leaked one can be recognised by pattern | §9 |
 | 2026-11-29 | Subscriptions can be paused and resumed. Events during a pause are not recorded (pausing is not a buffer); deliveries already waiting are kept | §5.6, §12.2 |
 | 2026-11-29 | A failed job whose retry is superseded by a queued job with the same key ends `cancelled` (event `job.cancelled`), not `dead`: a dead letter means nobody will do the work, which is not true here | §3, §4.1, §12.1 |

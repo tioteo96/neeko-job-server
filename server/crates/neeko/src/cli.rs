@@ -476,7 +476,8 @@ pub async fn deliveries(
 
 #[derive(Subcommand)]
 pub enum TokensCommand {
-    /// Create a token. It is printed once and cannot be shown again.
+    /// Create a token. It is printed once and cannot be shown again — unless
+    /// `--from-env` supplies it, in which case nothing secret is printed at all.
     Create {
         /// A label: who or what will hold the token.
         #[arg(long)]
@@ -484,7 +485,16 @@ pub enum TokensCommand {
         /// producer, worker or admin.
         #[arg(long)]
         role: Role,
+        /// Register the token found in this environment variable instead of
+        /// generating one (see `neeko tokens generate`). For places where output is
+        /// logged, such as a container task: the secret store hands the token to
+        /// both the server and its clients, and it is never printed.
+        #[arg(long, value_name = "VARIABLE")]
+        from_env: Option<String>,
     },
+    /// Print a new random token without registering it anywhere. Needs no database.
+    /// Put it in your secret store, then register it with `create --from-env`.
+    Generate,
     /// List tokens (never the tokens themselves).
     List,
     /// Revoke a token. Running servers stop accepting it within 30 seconds.
@@ -497,13 +507,40 @@ pub enum TokensCommand {
         /// A label for the token.
         #[arg(long, default_value = "bootstrap-admin")]
         name: String,
+        /// As for `create`: register the token in this environment variable.
+        #[arg(long, value_name = "VARIABLE")]
+        from_env: Option<String>,
     },
+}
+
+/// `neeko tokens generate`: a fresh token on stdout, nothing else.
+pub fn generate() {
+    println!("{}", generate_token());
 }
 
 pub async fn tokens(store: &dyn TokenStore, command: TokensCommand) -> anyhow::Result<()> {
     match command {
-        TokensCommand::Create { name, role } => create_token(store, &name, role).await?,
-        TokensCommand::Bootstrap { name } => {
+        TokensCommand::Generate => generate(),
+        TokensCommand::Create {
+            name,
+            role,
+            from_env,
+        } => match from_env {
+            Some(variable) => {
+                let secret = from_environment(&variable)?;
+                report(&register(store, &name, role, &secret).await?);
+            }
+            None => create_token(store, &name, role).await?,
+        },
+        TokensCommand::Bootstrap { name, from_env } => {
+            let supplied = from_env.as_deref().map(from_environment).transpose()?;
+            // Running the same bootstrap again (a retried task) is not an error.
+            if let Some(secret) = &supplied {
+                if let Some((id, Role::Admin)) = store.authenticate(&hash_token(secret)).await? {
+                    report(&Registered::Already(id));
+                    return Ok(());
+                }
+            }
             let existing = store.list_tokens().await?;
             if let Some(admin) = existing
                 .iter()
@@ -515,7 +552,10 @@ pub async fn tokens(store: &dyn TokenStore, command: TokensCommand) -> anyhow::R
                     admin.name
                 );
             }
-            create_token(store, &name, Role::Admin).await?;
+            match supplied {
+                Some(secret) => report(&register(store, &name, Role::Admin, &secret).await?),
+                None => create_token(store, &name, Role::Admin).await?,
+            }
         }
         TokensCommand::List => {
             println!(
@@ -549,21 +589,82 @@ pub async fn tokens(store: &dyn TokenStore, command: TokensCommand) -> anyhow::R
     Ok(())
 }
 
-async fn create_token(store: &dyn TokenStore, name: &str, role: Role) -> anyhow::Result<()> {
+fn check_name(name: &str) -> anyhow::Result<&str> {
+    let name = name.trim();
     anyhow::ensure!(
-        !name.trim().is_empty() && name.chars().count() <= 200,
+        !name.is_empty() && name.chars().count() <= 200,
         "--name must be 1 to 200 characters"
     );
+    Ok(name)
+}
+
+async fn create_token(store: &dyn TokenStore, name: &str, role: Role) -> anyhow::Result<()> {
+    let name = check_name(name)?;
     let secret = generate_token();
-    let token = store
-        .create_token(name.trim(), role, &hash_token(&secret))
-        .await?;
+    let token = store.create_token(name, role, &hash_token(&secret)).await?;
     println!("id:    {}", token.id);
     println!("name:  {}", token.name);
     println!("role:  {}", token.role);
     println!("token: {secret}");
     eprintln!("Store the token now: only its hash is kept, and it cannot be shown again.");
     Ok(())
+}
+
+/// The token in the environment variable `variable`.
+fn from_environment(variable: &str) -> anyhow::Result<String> {
+    let secret = std::env::var(variable)
+        .map_err(|_| anyhow::anyhow!("the environment variable {variable} is not set"))?;
+    Ok(secret.trim().to_owned())
+}
+
+/// What registering a supplied token did.
+#[derive(Debug, PartialEq, Eq)]
+enum Registered {
+    /// A new row.
+    Created(Uuid, String, Role),
+    /// This exact token was registered before, with the same role: nothing to do.
+    Already(Uuid),
+}
+
+/// Register a token whose value was supplied from outside. Idempotent, so that a
+/// task which is retried, or run again on a later deploy, succeeds.
+async fn register(
+    store: &dyn TokenStore,
+    name: &str,
+    role: Role,
+    secret: &str,
+) -> anyhow::Result<Registered> {
+    let name = check_name(name)?;
+    anyhow::ensure!(
+        neeko_core::token::is_well_formed(secret),
+        "the supplied value is not a neeko token; generate one with `neeko tokens generate`"
+    );
+    let hash = hash_token(secret);
+    if let Some((id, existing)) = store.authenticate(&hash).await? {
+        anyhow::ensure!(
+            existing == role,
+            "this token is already registered ({id}) with the role {existing}, not {role}"
+        );
+        return Ok(Registered::Already(id));
+    }
+    match store.create_token(name, role, &hash).await {
+        Ok(token) => Ok(Registered::Created(token.id, token.name, token.role)),
+        // Neither valid nor new: it was registered once and then revoked.
+        Err(error) if error.to_string().contains("api_tokens_token_hash_key") => anyhow::bail!(
+            "this token was registered before and has been revoked; generate a new one"
+        ),
+        Err(error) => Err(error.into()),
+    }
+}
+
+/// Say what happened — never the token.
+fn report(outcome: &Registered) {
+    match outcome {
+        Registered::Created(id, name, role) => {
+            println!("id:    {id}\nname:  {name}\nrole:  {role}\ntoken: (supplied; not shown)");
+        }
+        Registered::Already(id) => println!("already registered as {id}; nothing to do"),
+    }
 }
 
 /// `neeko healthcheck`: GET /healthz on the local server; an error (exit 1) unless
@@ -595,4 +696,118 @@ pub async fn healthcheck(bind: &str) -> anyhow::Result<()> {
         "/healthz answered {status_line:?}"
     );
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Arc;
+
+    use neeko_core::SystemClock;
+    use neeko_store::PgJobStore;
+    use sqlx::PgPool;
+
+    use super::*;
+
+    fn store(pool: PgPool) -> PgJobStore {
+        PgJobStore::new(pool, Arc::new(SystemClock))
+    }
+
+    #[sqlx::test(migrator = "neeko_store::MIGRATOR")]
+    async fn a_supplied_token_is_registered_once_and_works(pool: PgPool) {
+        let store = store(pool);
+        let secret = generate_token();
+
+        let first = register(&store, " api ", Role::Producer, &secret)
+            .await
+            .unwrap();
+        let Registered::Created(id, name, role) = first else {
+            panic!("expected a new token, got {first:?}");
+        };
+        assert_eq!((name.as_str(), role), ("api", Role::Producer));
+        // it authenticates like any generated token
+        assert_eq!(
+            store.authenticate(&hash_token(&secret)).await.unwrap(),
+            Some((id, Role::Producer))
+        );
+
+        // registering it again (a retried task, a later deploy) changes nothing
+        let again = register(&store, "api", Role::Producer, &secret)
+            .await
+            .unwrap();
+        assert_eq!(again, Registered::Already(id));
+        assert_eq!(store.list_tokens().await.unwrap().len(), 1);
+
+        // …but the same token cannot quietly become another role
+        let error = register(&store, "api", Role::Admin, &secret)
+            .await
+            .unwrap_err();
+        assert!(error.to_string().contains("already registered"), "{error}");
+
+        // a revoked token cannot be brought back by registering it again
+        store.revoke_token(id).await.unwrap();
+        let error = register(&store, "api", Role::Producer, &secret)
+            .await
+            .unwrap_err();
+        assert!(error.to_string().contains("revoked"), "{error}");
+        assert_eq!(
+            store.authenticate(&hash_token(&secret)).await.unwrap(),
+            None
+        );
+    }
+
+    #[sqlx::test(migrator = "neeko_store::MIGRATOR")]
+    async fn only_real_tokens_can_be_supplied(pool: PgPool) {
+        let store = store(pool);
+        for weak in ["", "password", "neeko_short", "dev-admin"] {
+            let error = register(&store, "api", Role::Admin, weak)
+                .await
+                .unwrap_err();
+            assert!(
+                error.to_string().contains("not a neeko token"),
+                "{weak}: {error}"
+            );
+        }
+        let error = register(&store, "  ", Role::Admin, &generate_token())
+            .await
+            .unwrap_err();
+        assert!(error.to_string().contains("--name"), "{error}");
+        assert_eq!(store.list_tokens().await.unwrap(), []);
+    }
+
+    #[sqlx::test(migrator = "neeko_store::MIGRATOR")]
+    async fn bootstrap_from_the_environment_is_idempotent(pool: PgPool) {
+        let store = store(pool);
+        let secret = generate_token();
+        // SAFETY of the test, not of memory: each test uses a variable of its own.
+        std::env::set_var("NEEKO_TEST_BOOTSTRAP_TOKEN", &secret);
+        let bootstrap = || TokensCommand::Bootstrap {
+            name: "ops".to_owned(),
+            from_env: Some("NEEKO_TEST_BOOTSTRAP_TOKEN".to_owned()),
+        };
+
+        tokens(&store, bootstrap()).await.unwrap();
+        tokens(&store, bootstrap()).await.unwrap(); // the same task, run twice
+        let listed = store.list_tokens().await.unwrap();
+        assert_eq!(listed.len(), 1);
+        assert_eq!(
+            (listed[0].name.as_str(), listed[0].role),
+            ("ops", Role::Admin)
+        );
+
+        // a different token is refused while an admin exists, as without --from-env
+        std::env::set_var("NEEKO_TEST_BOOTSTRAP_TOKEN", generate_token());
+        let error = tokens(&store, bootstrap()).await.unwrap_err();
+        assert!(
+            error.to_string().contains("an admin token already exists"),
+            "{error}"
+        );
+
+        let missing = TokensCommand::Create {
+            name: "api".to_owned(),
+            role: Role::Producer,
+            from_env: Some("NEEKO_TEST_NO_SUCH_VARIABLE".to_owned()),
+        };
+        let error = tokens(&store, missing).await.unwrap_err();
+        assert!(error.to_string().contains("is not set"), "{error}");
+    }
 }

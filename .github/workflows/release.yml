@@ -1,4 +1,4 @@
-# Runs on a version tag (v0.1.0): publishes the container image to GHCR for amd64 and
+# Runs on a version tag (v0.1.1): publishes the container image to GHCR for amd64 and
 # arm64, and a GitHub release with the built Python SDK attached. The SDK is not
 # published to PyPI yet; it is installed from this repository (sdk/python/README.md).
 # What has to be set up once is in CONTRIBUTING.md ("Releasing").

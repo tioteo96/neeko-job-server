@@ -1,6 +1,6 @@
 [project]
 name = "neeko"
-version = "0.1.0"
+version = "0.1.1"
 description = "Python client and worker SDK for the neeko job server"
 readme = "README.md"
 license = "MIT"

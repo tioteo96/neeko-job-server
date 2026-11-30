@@ -1392,7 +1392,7 @@ dependencies = [
 
 [[package]]
 name = "neeko"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "anyhow",
  "axum",
@@ -1405,6 +1405,7 @@ dependencies = [
  "opentelemetry-otlp",
  "opentelemetry_sdk",
  "serde_json",
+ "sqlx",
  "tokio",
  "tracing",
  "tracing-opentelemetry",
@@ -1414,7 +1415,7 @@ dependencies = [
 
 [[package]]
 name = "neeko-api"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "axum",
  "chrono",
@@ -1432,7 +1433,7 @@ dependencies = [
 
 [[package]]
 name = "neeko-bench"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "anyhow",
  "axum",
@@ -1449,7 +1450,7 @@ dependencies = [
 
 [[package]]
 name = "neeko-core"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "base64 0.23.1",
  "chacha20poly1305",
@@ -1468,7 +1469,7 @@ dependencies = [
 
 [[package]]
 name = "neeko-store"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "async-trait",
  "chrono",

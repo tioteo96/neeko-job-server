@@ -33,7 +33,7 @@ production deployment the same shape works; change what is marked:
 ```yaml
 services:
   server:
-    image: ghcr.io/tioteo96/neeko-job-server:0.1.0
+    image: ghcr.io/tioteo96/neeko-job-server:0.1.1
     environment:
       DATABASE_URL: postgres://neeko:${DB_PASSWORD}@db:5432/neeko
       SECRETS_KEY: ${SECRETS_KEY}            # openssl rand -base64 32
@@ -125,7 +125,23 @@ neeko tokens revoke <id>                       # effective on every replica with
 ```
 
 The CLI needs only `DATABASE_URL`: run it inside the container or anywhere that can
-reach the database. A token is printed once and only its hash is stored. Give each
+reach the database. A token is printed once and only its hash is stored.
+
+**Where output is logged** — a one-off container task, a CI job — do not let the token
+be printed at all. Generate it, put it in your secret store, and register it from
+there:
+
+```bash
+neeko tokens generate                          # a new token on stdout; needs no database
+#   … store it in the secret store, and expose it to a one-off task as NEW_TOKEN …
+neeko tokens create --name web-app --role producer --from-env NEW_TOKEN
+neeko tokens bootstrap --from-env NEW_TOKEN    # the same, for the first admin token
+```
+
+`--from-env` prints the token's id, name and role, never the token. It is idempotent:
+registering a token that is already registered with the same role succeeds and changes
+nothing, so the task can be retried or run on every deploy. The applications that use
+the token read it from the same secret. Give each
 application its own token with the least role it needs: `producer` for services that
 enqueue, `worker` for worker processes, `admin` for operators and for managing
 schedules and subscriptions. To rotate: create the new token, deploy it, revoke the

@@ -7,6 +7,19 @@ versioned separately, in the URL path (`/v1`).
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-11-30
+
+### Added
+
+- `neeko tokens generate` prints a new token without registering it (no database
+  needed), and `neeko tokens create --from-env VAR` / `tokens bootstrap --from-env VAR`
+  register a token supplied in an environment variable without printing it. Together
+  they let a token be created where command output is logged, such as a one-off
+  container task: the token goes from the secret store to the server and to its
+  clients and appears nowhere else. Registration is idempotent.
+
+No change to the HTTP protocol, the database schema or the Python SDK's behaviour.
+
 ## [0.1.0] - 2026-11-29
 
 The first release: a standalone job server on PostgreSQL, a Python SDK, and the
@@ -61,5 +74,6 @@ documents needed to run it and to write SDKs in other languages.
 - `tests/conformance/`: a suite that proves a worker SDK in any language.
 - A hot-path benchmark (`make bench`) and a load test (`make loadtest`).
 
-[Unreleased]: https://github.com/tioteo96/neeko-job-server/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/tioteo96/neeko-job-server/compare/v0.1.1...HEAD
+[0.1.1]: https://github.com/tioteo96/neeko-job-server/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/tioteo96/neeko-job-server/releases/tag/v0.1.0

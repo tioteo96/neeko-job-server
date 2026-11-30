@@ -10,9 +10,9 @@ protocol; the behaviour every neeko SDK shares is
 The SDK is not on PyPI yet. Install it from the repository, pinned to a release tag:
 
 ```bash
-uv add "neeko @ git+https://github.com/tioteo96/neeko-job-server@v0.1.0#subdirectory=sdk/python"
+uv add "neeko @ git+https://github.com/tioteo96/neeko-job-server@v0.1.1#subdirectory=sdk/python"
 # or
-pip install "neeko @ git+https://github.com/tioteo96/neeko-job-server@v0.1.0#subdirectory=sdk/python"
+pip install "neeko @ git+https://github.com/tioteo96/neeko-job-server@v0.1.1#subdirectory=sdk/python"
 ```
 
 Each GitHub release also carries the built wheel. To work on the SDK itself: `uv sync`

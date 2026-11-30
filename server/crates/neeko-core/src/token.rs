@@ -96,6 +96,18 @@ pub fn generate_token() -> String {
     format!("{TOKEN_PREFIX}{random}")
 }
 
+/// Does `token` have the shape [`generate_token`] produces? Tokens supplied from
+/// outside (`neeko tokens create --from-env`) must, so that a weak hand-made secret
+/// cannot be registered and every token stays recognisable to secret scanners.
+pub fn is_well_formed(token: &str) -> bool {
+    token.strip_prefix(TOKEN_PREFIX).is_some_and(|random| {
+        random.len() == 43
+            && random
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+    })
+}
+
 /// The hash under which `token` is stored.
 pub fn hash_token(token: &str) -> TokenHash {
     Sha256::digest(token.as_bytes()).into()
@@ -120,6 +132,25 @@ mod tests {
         }
         let distinct: std::collections::HashSet<&String> = tokens.iter().collect();
         assert_eq!(distinct.len(), 100);
+    }
+
+    #[test]
+    fn well_formed_means_generated_shape() {
+        assert!(is_well_formed(&generate_token()));
+        let random = "A".repeat(43);
+        assert!(is_well_formed(&format!("neeko_{random}")));
+        for bad in [
+            String::new(),
+            random.clone(),                       // no prefix
+            format!("neeko_{}", "A".repeat(42)),  // too short
+            format!("neeko_{}", "A".repeat(44)),  // too long
+            format!("neeko_{}!", "A".repeat(42)), // not URL-safe
+            format!("NEEKO_{random}"),
+            format!(" neeko_{random}"),
+            "neeko_password".to_owned(),
+        ] {
+            assert!(!is_well_formed(&bad), "{bad:?}");
+        }
     }
 
     #[test]

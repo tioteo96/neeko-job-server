@@ -45,5 +45,8 @@ otel = [
     "dep:tracing-opentelemetry",
 ]
 
+[dev-dependencies]
+sqlx = { workspace = true }
+
 [lints]
 workspace = true

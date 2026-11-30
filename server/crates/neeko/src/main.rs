@@ -88,6 +88,11 @@ async fn main() -> anyhow::Result<()> {
     if let Command::Healthcheck { bind } = &command {
         return cli::healthcheck(bind).await;
     }
+    // Needs no database: it only makes up a token.
+    if matches!(command, Command::Tokens(cli::TokensCommand::Generate)) {
+        cli::generate();
+        return Ok(());
+    }
     // Validate everything before touching the network, so a bad value fails fast.
     let secrets_key = settings.secrets_key()?;
     let serve_config = match &command {

@@ -67,10 +67,9 @@ The tag starts `.github/workflows/release.yml`, which publishes:
   arm64, using the workflow's own `GITHUB_TOKEN` — no secret to configure, but the
   repository's *Settings → Actions → Workflow permissions* must allow packages to be
   written, and the package must be made public once after its first push;
-- the SDK to TestPyPI, then PyPI, by **trusted publishing** — no API token is stored.
-  Set up once: on test.pypi.org and pypi.org, add a "trusted publisher" for the
-  project `neeko` (owner, repository, workflow `release.yml`, environments `testpypi`
-  and `pypi`), and create those two environments in the repository settings. If you
-  prefer tokens, replace the two publish steps' OIDC permission with
-  `password: ${{ secrets.TEST_PYPI_API_TOKEN }}` / `${{ secrets.PYPI_API_TOKEN }}`;
-- a GitHub release with that version's changelog section.
+- a GitHub release with that version's changelog section and the SDK's wheel and
+  source archive attached.
+
+The SDK is **not published to PyPI** yet; it is installed from this repository (see
+`sdk/python/README.md`). When that changes, add publish jobs to `release.yml` using
+PyPI's trusted publishing (no stored token): a TestPyPI upload first, then PyPI.

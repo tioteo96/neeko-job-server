@@ -1,5 +1,6 @@
 # Runs on a version tag (v0.1.0): publishes the container image to GHCR for amd64 and
-# arm64, the Python SDK to TestPyPI and then PyPI, and a GitHub release.
+# arm64, and a GitHub release with the built Python SDK attached. The SDK is not
+# published to PyPI yet; it is installed from this repository (sdk/python/README.md).
 # What has to be set up once is in CONTRIBUTING.md ("Releasing").
 name: release
 
@@ -102,7 +103,7 @@ jobs:
           docker buildx imagetools inspect "$IMAGE:$version"
 
   sdk-build:
-    name: sdk (build)
+    name: sdk (build the wheel)
     needs: check
     runs-on: ubuntu-latest
     steps:
@@ -116,40 +117,9 @@ jobs:
           path: sdk/python/dist/*
           if-no-files-found: error
 
-  sdk-testpypi:
-    name: sdk → TestPyPI
-    needs: sdk-build
-    runs-on: ubuntu-latest
-    environment: testpypi
-    permissions:
-      id-token: write # trusted publishing: no token is stored anywhere
-    steps:
-      - uses: actions/download-artifact@v4
-        with:
-          name: sdk-dist
-          path: dist
-      - uses: pypa/gh-action-pypi-publish@release/v1
-        with:
-          repository-url: https://test.pypi.org/legacy/
-
-  sdk-pypi:
-    name: sdk → PyPI
-    # Only after TestPyPI accepted the same files and the image exists.
-    needs: [sdk-testpypi, manifest]
-    runs-on: ubuntu-latest
-    environment: pypi
-    permissions:
-      id-token: write
-    steps:
-      - uses: actions/download-artifact@v4
-        with:
-          name: sdk-dist
-          path: dist
-      - uses: pypa/gh-action-pypi-publish@release/v1
-
   github-release:
     name: GitHub release
-    needs: [check, manifest, sdk-pypi]
+    needs: [check, manifest, sdk-build]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -160,6 +130,11 @@ jobs:
           version="${{ needs.check.outputs.version }}"
           awk -v v="$version" '$0 ~ "^## \\[" v "\\]" {on=1; next} on && /^## \[/ {exit} on' CHANGELOG.md > notes.md
           test -s notes.md
-      - run: gh release create "$GITHUB_REF_NAME" --title "neeko $GITHUB_REF_NAME" --notes-file notes.md
+      - uses: actions/download-artifact@v4
+        with:
+          name: sdk-dist
+          path: dist
+      # The SDK's wheel and source archive ride along with the release.
+      - run: gh release create "$GITHUB_REF_NAME" --title "neeko $GITHUB_REF_NAME" --notes-file notes.md dist/*
         env:
           GH_TOKEN: ${{ github.token }}

@@ -23,3 +23,7 @@ dist/
 
 # Rendered previews of the diagrams (the .svg is the artefact)
 docs/*.png
+
+# Conflict copies made by file-sync services ("name 2.ext"); never part of the project
+* 2
+* 2.*

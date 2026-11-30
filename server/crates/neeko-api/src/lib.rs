@@ -159,6 +159,8 @@ pub fn router(state: AppState) -> Router {
             "/v1/subscriptions/{id}",
             get(subscriptions::show).delete(subscriptions::delete),
         )
+        .route("/v1/subscriptions/{id}/pause", post(subscriptions::pause))
+        .route("/v1/subscriptions/{id}/resume", post(subscriptions::resume))
         .route(
             "/v1/subscriptions/{id}/deliveries",
             get(subscriptions::deliveries),

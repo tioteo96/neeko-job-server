@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import functools
 import inspect
 import json
 import logging
@@ -16,6 +17,7 @@ import socket
 import time
 import traceback
 from collections.abc import Awaitable, Callable, Sequence
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from typing import Any
 from uuid import UUID
@@ -57,7 +59,8 @@ _MESSAGE_LIMIT_CHARS = 2_000
 #: Errors that will not get better by asking again: stop the worker.
 _FATAL = (UnauthorizedError, ForbiddenError, BadRequestError, ValidationFailedError)
 
-type Handler = Callable[..., Awaitable[object]]
+#: A handler: ``async def`` (runs on the event loop) or plain ``def`` (runs in a thread).
+type Handler = Callable[..., object]
 type SuccessHook = Callable[[Job], Awaitable[None] | None]
 type FailureHook = Callable[[Job, BaseException, bool], Awaitable[None] | None]
 type DeadHook = Callable[[Job, BaseException], Awaitable[None] | None]
@@ -111,9 +114,17 @@ class Worker:
 
         await worker.run()      # until SIGINT / SIGTERM
 
-    **Handlers** are ``async`` functions. The job's payload keys arrive as keyword
-    arguments. Returning a small ``dict`` (JSON, at most 16 KiB) stores it as the
-    job's informational result; any other return value is ignored. Raising marks
+    **Handlers** are ``async def`` functions, or plain ``def`` functions. An async
+    handler runs on the worker's event loop and must not block it: no long
+    computation, no blocking I/O. A plain function runs in a thread (the worker keeps
+    one per concurrency slot), so it may block — use it for CPU-heavy or blocking
+    code — and heartbeats keep flowing meanwhile. A thread cannot be interrupted:
+    when the server gives up on such a job, or the grace period ends, the worker
+    stops waiting and reports as usual, but the function itself runs to its end.
+
+    The job's payload keys arrive as keyword arguments. Returning a small ``dict``
+    (JSON, at most 16 KiB) stores it as the job's informational result; any other
+    return value is ignored. Raising marks
     the attempt failed and the server retries it with backoff until the job's
     attempts run out; raising :class:`~neeko.Discard` fails it without retry.
     The server guarantees *at-least-once* execution, so handlers must be idempotent.
@@ -169,17 +180,18 @@ class Worker:
         self._stopping: asyncio.Event | None = None
         self._stop_requested = False
         self._jobs: set[asyncio.Task[None]] = set()
+        self._threads: ThreadPoolExecutor | None = None
 
     # ------------------------------------------------------------------ registration
 
     def handler[H: Handler](self, name: str) -> Callable[[H], H]:
-        """Register the decorated ``async`` function as the handler for jobs named
-        ``name``. The worker claims only the names it has handlers for."""
+        """Register the decorated function as the handler for jobs named ``name``.
+        It may be ``async def`` or a plain ``def`` (see the class docstring). The
+        worker claims only the names it has handlers for."""
 
         def register(function: H) -> H:
-            is_async: bool = inspect.iscoroutinefunction(function)
-            if not is_async:
-                raise TypeError(f"the handler for {name!r} must be an async function")
+            if not callable(function):
+                raise TypeError(f"the handler for {name!r} must be a function")
             if name in self._handlers:
                 raise ValueError(f"a handler for {name!r} is already registered")
             self._handlers[name] = function
@@ -195,7 +207,9 @@ class Worker:
 
     def on_failure(self, hook: FailureHook) -> FailureHook:
         """Call ``hook(job, exception, will_retry)`` after a failed attempt was
-        reported. ``will_retry`` is the server's decision."""
+        reported. ``will_retry`` is the server's decision. When it is ``False`` the
+        job is usually dead (:meth:`on_dead` runs too); it is ``cancelled`` instead
+        when another queued job with the same key has taken its place."""
         self._failure_hooks.append(hook)
         return hook
 
@@ -232,6 +246,9 @@ class Worker:
 
         http = Http(self._base_url, self._token, transport=self._transport)
         slots = _Slots(self.concurrency)
+        self._threads = ThreadPoolExecutor(
+            self.concurrency, thread_name_prefix="neeko-handler"
+        )
         self._log(
             logging.INFO,
             "worker.started",
@@ -273,6 +290,10 @@ class Worker:
             for sig in signals:
                 loop.remove_signal_handler(sig)
             await http.aclose()
+            # Do not wait here for a plain-function handler that is still running: a
+            # thread cannot be interrupted. (The interpreter waits for it at exit.)
+            self._threads.shutdown(wait=False, cancel_futures=True)
+            self._threads = None
             self._stopping = None
             self._stop_requested = False
             self._log(logging.INFO, "worker.stopped", "stopped")
@@ -342,7 +363,7 @@ class Worker:
             handler = self._handlers.get(job.name)
             if handler is None:  # cannot happen: we only claim registered names
                 raise LookupError(f"no handler registered for {job.name!r}")
-            handler_task: asyncio.Task[object] = asyncio.ensure_future(handler(**job.payload))
+            handler_task = self._start(handler, job.payload)
             heartbeat = asyncio.create_task(
                 self._heartbeat(http, job, attempt, handler_task, state)
             )
@@ -378,12 +399,22 @@ class Worker:
         finally:
             slots.release(1)
 
+    def _start(self, handler: Handler, payload: dict[str, Any]) -> asyncio.Future[object]:
+        """Start a handler: a coroutine function on the event loop, a plain function
+        in one of the worker's threads (one per concurrency slot), so that it cannot
+        stall the loop — and with it the heartbeats of every running job."""
+        if inspect.iscoroutinefunction(handler):
+            return asyncio.ensure_future(handler(**payload))
+        assert self._threads is not None, "run() creates the thread pool"
+        call = functools.partial(handler, **payload)
+        return asyncio.get_running_loop().run_in_executor(self._threads, call)
+
     async def _heartbeat(
         self,
         http: Http,
         job: Job,
         attempt: int,
-        handler_task: asyncio.Task[object],
+        handler_task: asyncio.Future[object],
         state: _Running,
     ) -> None:
         """Extend the lease every ``heartbeat_interval`` while the handler runs. A 409
@@ -462,17 +493,21 @@ class Worker:
         if finished is None:
             return
         will_retry = finished.status == JobStatus.QUEUED
+        dead = finished.status == JobStatus.DEAD
+        # Neither: the server cancelled the job because another one with the same key
+        # is already queued and will do the work (it superseded this one).
+        note = " (will be retried)" if will_retry else "" if dead else " (superseded)"
         self._log(
-            logging.WARNING if will_retry else logging.ERROR,
-            "job.failed" if will_retry else "job.dead",
-            f"{type(error).__name__}: {error}" + (" (will be retried)" if will_retry else ""),
+            logging.ERROR if dead else logging.WARNING,
+            "job.dead" if dead else "job.failed",
+            f"{type(error).__name__}: {error}{note}",
             job=job,
             attempt=attempt,
             started=started,
             error_type=type(error).__name__,
         )
         await self._fire(self._failure_hooks, finished, error, will_retry)
-        if not will_retry:
+        if dead:
             await self._fire(self._dead_hooks, finished, error)
 
     async def _report(
@@ -494,9 +529,14 @@ class Worker:
         except ConflictError as conflict:
             status = conflict.details.get("status")
             ours = conflict.details.get("current_attempt") == attempt
-            if ours and status in (expected, JobStatus.DEAD if action == "fail" else expected):
+            landed = (
+                (JobStatus.QUEUED, JobStatus.DEAD, JobStatus.CANCELLED)
+                if action == "fail"
+                else (expected,)
+            )
+            if ours and status in landed:
                 # Our first try was recorded and only its answer was lost.
-                return job.model_copy(update={"status": JobStatus(status)})
+                return job.model_copy(update={"status": JobStatus(str(status))})
             self._log(
                 logging.WARNING,
                 "job.superseded",

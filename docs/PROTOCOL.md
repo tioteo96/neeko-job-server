@@ -69,7 +69,7 @@ from "the server could not be reached".
 
 `status` is one of `queued`, `running`, `succeeded`, `dead`, `cancelled`. `attempt` is
 the number of the latest attempt (0 before the first claim). `last_error` is
-`{type, message, traceback?}` (plus `superseded_by` in one case, SPEC §3). A response
+`{type, message, traceback?}`, plus `superseded_by` when the job was superseded (§4.3). A response
 about one job is always wrapped: `{"job": {…}}`.
 
 **Keys.** While a job with key K is `queued`, enqueueing K again returns that job
@@ -108,7 +108,7 @@ a connection error, a timeout or a `5xx`. Never on a `4xx`. And only these calls
 | enqueue **without** a key | **never** | the repeat could create a second job. Surface the error; the caller decides. Say so in the SDK's documentation. |
 | cancel | yes | a `409` whose `details.status` is `cancelled` means it is cancelled: success |
 | retry | never | a second re-queue could run the job once more |
-| pause / resume / run-now of a schedule | yes | idempotent; run-now is a keyed enqueue |
+| pause / resume of a schedule or subscription, run-now of a schedule | yes | idempotent; run-now is a keyed enqueue |
 | create / delete of a schedule or subscription, redeliver | never | |
 
 ---
@@ -166,7 +166,7 @@ or `404`, just try again at the next interval.
 POST /v1/jobs/{id}/ack    {"attempt": 1, "result": {"rows": 42}}        → 200 {job}  (succeeded)
 POST /v1/jobs/{id}/fail   {"attempt": 1, "retry": true,
                            "error": {"type": "ValueError", "message": "…", "traceback": "…"}}
-                                                                        → 200 {job}  (queued or dead)
+                                                                        → 200 {job}  (queued, dead or cancelled)
 ```
 
 - **ack**: `result` is optional, any JSON of at most 16 KiB (`413` above), purely
@@ -174,8 +174,11 @@ POST /v1/jobs/{id}/fail   {"attempt": 1, "retry": true,
 - **fail**: `error.type` and `error.message` are required strings, `error.traceback`
   optional (keep the whole body under the server's limit: send the *end* of a long
   traceback). `retry` defaults to `true`. The returned job's `status` is the server's
-  decision: `queued` (it will run again, not before `run_at`) or `dead` (no attempts
-  left, or `retry` was `false`).
+  decision: `queued` (it will run again, not before `run_at`); `dead` (no attempts
+  left, or `retry` was `false`); or `cancelled` — a retry was due, but another job
+  with the same key is already queued and will do the work, so this one was
+  *superseded* (`last_error.superseded_by` names the other job). Treat `cancelled` as
+  "failed, will not be retried, not a dead letter".
 
 **The handler contract every SDK offers:**
 
@@ -203,8 +206,8 @@ attempt).
   Heartbeat, ack and fail may be repeated once on a connection error, timeout or `5xx`
   (like any idempotent call). If the *repeat* answers `409` and its `details` show
   `current_attempt` = this attempt and `status` = what the call was aiming for
-  (`succeeded` for ack; `queued` or `dead` for fail), the first try had landed: the
-  outcome stands.
+  (`succeeded` for ack; `queued`, `dead` or `cancelled` for fail), the first try had
+  landed: the outcome stands.
 
 ### 4.5 Graceful shutdown
 
@@ -248,8 +251,9 @@ X-Neeko-Signature: v1=32ebc12abfc4b945a1c71449c7e9cc0a61de800dd4f0b4e38155d1c295
 ```
 
 Event types: `job.succeeded`, `job.failed` (an attempt failed and a retry is
-scheduled; `retry` is `{"will_retry": true, "next_run_at": "…"}`), `job.dead`,
-`job.cancelled`. Answer any `2xx` within the subscription's timeout (default 10 s) to
+scheduled; `retry` is `{"will_retry": true, "next_run_at": "…"}`), `job.dead` (failed
+for good), `job.cancelled` (cancelled on request, or superseded after a failure by a
+queued job with the same key: then `job.last_error.superseded_by` is set). Answer any `2xx` within the subscription's timeout (default 10 s) to
 accept; anything else is retried with backoff and eventually marked dead.
 
 ### 5.1 Verifying a request

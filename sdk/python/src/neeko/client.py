@@ -44,7 +44,7 @@ class Client:
 
     **Retries.** A call that is safe to repeat is retried once, after a short pause,
     on a connection error, a timeout or a 5xx answer: every read, ``cancel``,
-    ``enqueue`` *with a key*, ``pause_schedule``, ``resume_schedule`` and
+    ``enqueue`` *with a key*, the ``pause_*`` and ``resume_*`` calls and
     ``run_schedule_now``. ``enqueue`` without a key, ``retry``, the ``create_*`` and
     ``delete_*`` calls and ``redeliver`` are never repeated; see those methods.
     """
@@ -304,6 +304,28 @@ class Client:
         )
         return _required(envelope).subscription
 
+    async def pause_subscription(self, subscription_id: UUID | str) -> Subscription:
+        """Stop sending to a subscription (admin token). Events that happen while it
+        is paused are **not** kept for it: they are never delivered. Deliveries that
+        were already waiting stay, and go out when it is resumed."""
+        envelope = await self._http.call(
+            "POST",
+            f"/v1/subscriptions/{subscription_id}/pause",
+            SubscriptionEnvelope,
+            repeatable=True,
+        )
+        return _required(envelope).subscription
+
+    async def resume_subscription(self, subscription_id: UUID | str) -> Subscription:
+        """Send to a paused subscription again, from now on (admin token)."""
+        envelope = await self._http.call(
+            "POST",
+            f"/v1/subscriptions/{subscription_id}/resume",
+            SubscriptionEnvelope,
+            repeatable=True,
+        )
+        return _required(envelope).subscription
+
     async def delete_subscription(self, subscription_id: UUID | str) -> None:
         """Delete a subscription and its deliveries (admin token)."""
         await self._http.call(
@@ -512,6 +534,14 @@ class SyncClient:
     def get_subscription(self, subscription_id: UUID | str) -> Subscription:
         """See :meth:`Client.get_subscription`."""
         return self._run(self._client.get_subscription(subscription_id))
+
+    def pause_subscription(self, subscription_id: UUID | str) -> Subscription:
+        """See :meth:`Client.pause_subscription`."""
+        return self._run(self._client.pause_subscription(subscription_id))
+
+    def resume_subscription(self, subscription_id: UUID | str) -> Subscription:
+        """See :meth:`Client.resume_subscription`."""
+        return self._run(self._client.resume_subscription(subscription_id))
 
     def delete_subscription(self, subscription_id: UUID | str) -> None:
         """See :meth:`Client.delete_subscription`."""

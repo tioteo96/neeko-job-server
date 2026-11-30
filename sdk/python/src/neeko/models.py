@@ -151,6 +151,7 @@ class Subscription(_Model):
     #: Only jobs with these names; ``None`` means all.
     names: tuple[str, ...] | None
     url: str
+    #: ``False`` while paused: nothing is sent, and new events are not recorded.
     enabled: bool
     timeout_seconds: int
     max_attempts: int

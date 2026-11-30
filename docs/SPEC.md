@@ -80,9 +80,12 @@ in seconds, so ordinary clock discipline is ample.
    existing job with `deduplicated: true`. A `running` job with key K does not block
    a new one from being queued. The rule holds for *every* way into `queued`: an
    attempt that fails (or whose lease expires) while another job with its key is
-   already queued is not re-queued — the queued job stands in for the retry and the
-   failed one goes to `dead` with `last_error.superseded_by` = the queued job's id;
-   and an operator `retry` of a dead job whose key is queued is refused with `409`.
+   already queued is not re-queued. If a retry was due, the queued job stands in
+   for it and the failed job is **superseded**: it ends `cancelled`, with
+   `last_error.superseded_by` = the queued job's id. It is not a dead letter — the
+   work is still going to be done — so it raises `job.cancelled`, not `job.dead`, and
+   is not counted in `jobs_dead`. (If no retry was due anyway, the job is `dead` as
+   usual.) An operator `retry` of a dead job whose key is queued is refused with `409`.
 4. **Per-key mutual exclusion.** Claim never returns a keyed job while another job
    with the same key is `running` (in any queue).
 5. **Attempt liveness.** Every worker call (heartbeat, ack, fail) carries the attempt
@@ -113,9 +116,10 @@ The server owns every transition; workers only request them.
 | heartbeat | `running` → `running` | worker | attempt is live; extends `lease_expires_at` |
 | ack | `running` → `succeeded` | worker | attempt is live; stores optional `result` |
 | fail (retry allowed, attempts left, key not already queued) | `running` → `queued` | worker | attempt is live; `run_at = now + backoff(attempt)`; `last_error` set |
-| fail (no retry, or `attempt >= max_attempts`, or key already queued) | `running` → `dead` | worker | attempt is live; `last_error` set (plus `superseded_by` in the key case, guarantee 3) |
-| lease expired | `running` → `queued` or `dead` | reaper | `lease_expires_at < now`; then the same as a failed attempt with error `{type: "lease_expired", message}` |
-| cancel | `queued` → `cancelled` | producer/admin | `409` from any other status |
+| fail (no retry, or `attempt >= max_attempts`) | `running` → `dead` | worker | attempt is live; `last_error` set |
+| fail (retry allowed, attempts left, **key already queued**) | `running` → `cancelled` | worker | attempt is live; superseded (guarantee 3): `last_error` set, plus `superseded_by` |
+| lease expired | `running` → `queued`, `dead` or `cancelled` | reaper | `lease_expires_at < now`; then the same as a failed attempt with error `{type: "lease_expired", message}` |
+| cancel | `queued` → `cancelled` | producer/admin | `409` from any other status. (A *running* job is never cancelled on request; only the server moves one to `cancelled`, when it is superseded.) |
 | retry | `dead` → `queued` | admin | `max_attempts = max(max_attempts, attempt + 1)`; `run_at = now`; `409` if another job with the key is queued |
 
 Terminal statuses: `succeeded`, `dead`, `cancelled`. `DELETE` is allowed only on terminal jobs.
@@ -292,6 +296,8 @@ are reported together, the job's under their own field names.
 | `GET /v1/subscriptions` | | `200 {subscriptions: [...]}` oldest first |
 | `GET /v1/subscriptions/{id}` | | `200 {subscription}` · `404` |
 | `DELETE /v1/subscriptions/{id}` | | `204` · `404`. Its deliveries go with it. |
+| `POST /v1/subscriptions/{id}/pause` | | `200 {subscription}` with `enabled: false`; idempotent |
+| `POST /v1/subscriptions/{id}/resume` | | `200 {subscription}` with `enabled: true`; idempotent |
 | `GET /v1/subscriptions/{id}/deliveries` | `?status=&limit=100` | `200 {deliveries: [...]}` newest first; `limit` 1..1000 |
 | `POST /v1/deliveries/{id}/redeliver` | | `200 {delivery}` now `pending` · `409` while it is being sent · `404` |
 
@@ -476,7 +482,7 @@ they apply exactly the rules of §4:
 | `neeko jobs show ID` | the job with its attempts, as JSON |
 | `neeko jobs cancel ID` · `retry ID` · `delete ID` | the transitions of §4.1; a refused one exits non-zero with the reason |
 | `neeko schedules list` · `show ID` · `create --name N --cron C [--timezone UTC] --job-name J [--payload JSON] [--queue Q] [--key K] [--priority P] [--max-attempts M] [--skip-missed]` · `pause ID` · `resume ID` · `run-now ID` · `delete ID` | §11 |
-| `neeko subscriptions list` · `show ID` · `create --url U --secret S --events a,b [--names x,y] [--timeout-seconds T] [--max-attempts M]` · `delete ID` | §12; `create` needs `SECRETS_KEY`, and takes the secret from `NEEKO_SUBSCRIPTION_SECRET` if `--secret` is not given |
+| `neeko subscriptions list` · `show ID` · `create --url U --secret S --events a,b [--names x,y] [--timeout-seconds T] [--max-attempts M]` · `pause ID` · `resume ID` · `delete ID` | §12; `create` needs `SECRETS_KEY`, and takes the secret from `NEEKO_SUBSCRIPTION_SECRET` if `--secret` is not given |
 | `neeko deliveries list SUBSCRIPTION_ID [--status S] [--limit 50]` · `redeliver ID` | §12.5 |
 | `neeko tokens bootstrap [--name N]` | create the first admin token; refused while a valid admin token exists |
 | `neeko tokens create --name N --role producer\|worker\|admin` · `list` · `revoke ID` | §9. A token is printed once, at creation. |
@@ -489,8 +495,10 @@ they apply exactly the rules of §4:
 
 ## 9. Security
 
-- **Tokens** are 32 random bytes written as 43 URL-safe base64 characters. Only the
-  SHA-256 hash is stored (`api_tokens`); the token is shown once, when it is created,
+- **Tokens** are `neeko_` followed by 32 random bytes written as 43 URL-safe base64
+  characters (49 characters, matching `neeko_[A-Za-z0-9_-]{43}`). The prefix is not
+  secret; it lets secret scanners and people recognise a neeko token. Only the
+  SHA-256 hash of the whole token is stored (`api_tokens`); the token is shown once, when it is created,
   by the CLI. Each has a name, one role, and can be revoked. There is no HTTP API for
   managing tokens: `neeko tokens bootstrap | create | list | revoke` works on the
   database directly, which is also how the first admin token comes to exist.
@@ -534,7 +542,7 @@ with a token of every role and fails if a route exists that it does not list.
 | `POST /v1/jobs/{id}/ack` | | ✓ | ✓ |
 | `POST /v1/jobs/{id}/fail` | | ✓ | ✓ |
 | `POST /v1/schedules` · `GET /v1/schedules` · `GET`/`DELETE /v1/schedules/{id}` · `POST /v1/schedules/{id}/pause`, `/resume`, `/run-now` | | | ✓ |
-| `POST /v1/subscriptions` · `GET /v1/subscriptions` · `GET`/`DELETE /v1/subscriptions/{id}` · `GET /v1/subscriptions/{id}/deliveries` | | | ✓ |
+| `POST /v1/subscriptions` · `GET /v1/subscriptions` · `GET`/`DELETE /v1/subscriptions/{id}` · `POST /v1/subscriptions/{id}/pause`, `/resume` · `GET /v1/subscriptions/{id}/deliveries` | | | ✓ |
 | `POST /v1/deliveries/{id}/redeliver` | | | ✓ |
 | `GET /v1/stats` | | | ✓ |
 | `GET /healthz` · `GET /readyz` | no token needed | | |
@@ -575,7 +583,10 @@ whichever one it uses. The Python SDK (`sdk/python/`) is the reference;
   ack `result`; any other return value is ignored. An error raised by the handler
   fails the attempt with `{type, message, traceback}` and `retry: true`. The SDK
   provides **`Discard`**: raising it fails the attempt with `retry: false`, so the job
-  goes straight to `dead`.
+  goes straight to `dead`. Where the language distinguishes them, an SDK accepts both
+  non-blocking (asynchronous) handlers and blocking ones, and runs a blocking handler
+  so that it cannot delay the heartbeats of other running jobs (the Python SDK runs
+  plain functions in threads).
 - **Names filter.** A worker claims with `names` = exactly the names it has handlers
   for, so deployments with different handlers can share a queue. A worker with no
   handlers does not start.
@@ -604,7 +615,9 @@ whichever one it uses. The Python SDK (`sdk/python/`) is the reference;
 - **`worker_id`** defaults to `<host>:<pid>`.
 - **Hooks** (on success / on failure with `will_retry` / on dead) run inside the worker
   process after an outcome was recorded, for logging and metrics. `will_retry` is the
-  server's answer (the returned job is `queued`), not the SDK's guess. Hooks are not
+  server's answer (the returned job is `queued`), not the SDK's guess. The on-dead
+  hook runs only when the returned job is `dead`; a job the server answers as
+  `cancelled` (superseded) is a failure that will not be retried and is not dead. Hooks are not
   a delivery mechanism: telling another service that a job finished is what listeners
   (§12) are for.
 - **Idempotency** of handlers is the application's duty (guarantee 2); every SDK's
@@ -692,8 +705,8 @@ polling. Per ADR-006 an event carries status and metadata and the small informat
 |---|---|
 | `job.succeeded` | ack |
 | `job.failed` | an attempt failed (reported by the worker, or its lease expired) **and a retry is scheduled** |
-| `job.dead` | an attempt failed and the job is now `dead` |
-| `job.cancelled` | cancel |
+| `job.dead` | an attempt failed and the job is now `dead`: no retry will happen and no other job stands in for it |
+| `job.cancelled` | cancel; or an attempt failed and the job was **superseded** by a queued job with the same key (§3, guarantee 3) — then `job.last_error` is set and carries `superseded_by` |
 
 Enqueue, claim, heartbeat and an operator's retry of a dead job are not events.
 
@@ -720,8 +733,17 @@ A subscription names the event types it wants and, optionally, the job names. Fo
 each state change the server writes **one `deliveries` row per matching enabled
 subscription in the same SQL statement as the transition**: either both the transition
 and its event commit, or neither does. A crash can therefore neither lose an event nor
-record one for a transition that did not happen. A disabled subscription records
-nothing; events from before a subscription existed are not delivered to it.
+record one for a transition that did not happen. Events from before a subscription
+existed are not delivered to it.
+
+**Pause and resume.** A subscription with `enabled: false` (created that way, or
+paused) is sent nothing, and **events that happen while it is paused are not recorded
+for it**: they are never delivered, also not after it is resumed. Deliveries that were
+already waiting when it was paused (pending, or failed and awaiting a retry) stay as
+they are and go out once it is resumed. Pausing is therefore the way to stop bothering
+a receiver without losing its delivery history, which deleting the subscription would;
+it is not a buffer. A receiver that must not miss events should stay subscribed and
+let failed deliveries retry and, if need be, die and be re-sent (§12.5).
 
 ### 12.3 Delivery
 
@@ -853,6 +875,9 @@ compiled in; the published image is built without it.
 | 2026-11-28 | SemVer, `/v1` in the path | ADR-009 |
 | 2026-11-28 | MIT | ADR-010 |
 | 2026-11-28 | Step 2, learned while building: one NOTIFY channel with the queue in the payload (per-queue channels cannot exist: 63-byte names), sent outside the transaction and coalesced (in-transaction NOTIFY halved enqueue throughput); time from the process clock, passed to every statement; a retry that would break debounce goes to `dead` with `superseded_by`; an expired lease stays live until reaped; raw-body limit = payload limit + 4096; `deduplicated` always present; list `limit` ≤ 1000; `DATABASE_STATEMENT_CACHE`, `DATABASE_ACQUIRE_TIMEOUT_SECONDS` | §2, §3, §4.1, §5, §7.1, §8 |
+| 2026-11-29 | Tokens carry the prefix `neeko_`, so a leaked one can be recognised by pattern | §9 |
+| 2026-11-29 | Subscriptions can be paused and resumed. Events during a pause are not recorded (pausing is not a buffer); deliveries already waiting are kept | §5.6, §12.2 |
+| 2026-11-29 | A failed job whose retry is superseded by a queued job with the same key ends `cancelled` (event `job.cancelled`), not `dead`: a dead letter means nobody will do the work, which is not true here | §3, §4.1, §12.1 |
 | 2026-11-29 | Step 5, operations and release: managed tokens are CLI-only (no token API) and verified through a 30 s cache; `/readyz` accepts a schema newer than the binary, so rollouts have no gap; metrics are a small built-in registry, gauges from the database; the deliverer leases again whenever an attempt finishes (load test: 10 → 650 webhooks/s per subscription); retention keeps dead letters; the image is static, distroless, non-root; OpenTelemetry is a compile-time option | §8, §9, §13, DEPLOY, LOADTEST |
 | 2026-11-29 | Step 4, schedules and listeners: subscription secrets encrypted at rest | ADR-011 |
 | 2026-11-29 | Step 4, learned while building: events are written by the transition's own SQL statement (stronger than "same transaction"); deliveries carry `event_id`, `seq` and a lease (`locked_until`); `skip_missed` treats a fire time as missed after 60 s; resume does not catch up; a `3xx` is a failed delivery; no `SECRETS_KEY` ⇒ subscriptions refused with `422`; database sessions run in UTC | §5.5, §5.6, §6, §7, §9, §11, §12 |

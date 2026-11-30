@@ -170,7 +170,7 @@ other service of yours. Two settings matter:
 | `job_attempt_duration_seconds{name}` | how long handlers take |
 | `reaper_expired_total` | leases that ran out: workers crashing or handlers outliving their lease |
 | `claims_total{queue,result}` | `empty` far above `job` just means idle workers |
-| `deliveries_total{event,result}` | webhook attempts; `failed` rising means a receiver is unhappy |
+| `deliveries_total{event,result}` | webhook attempts; `failed` rising means a receiver is unhappy. `neeko subscriptions pause ID` stops sending to it; note that events during a pause are dropped for that subscription, not queued. |
 | `schedule_ticks_total{name}` | a schedule that should fire and does not |
 | `http_request_duration_seconds{route,method,status}` | the API itself |
 

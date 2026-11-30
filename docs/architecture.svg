@@ -1,5 +1,5 @@
-<svg viewBox="0 0 1240 1206" xmlns="http://www.w3.org/2000/svg" role="img" style="font-family:ui-sans-serif,system-ui,sans-serif;">
-<rect x="0" y="0" width="1240" height="1206" fill="#ffffff"/>
+<svg viewBox="0 0 1240 1221" xmlns="http://www.w3.org/2000/svg" role="img" style="font-family:ui-sans-serif,system-ui,sans-serif;">
+<rect x="0" y="0" width="1240" height="1221" fill="#ffffff"/>
   <title>neeko — system architecture</title>
   <desc>Producers enqueue over HTTP; the neeko server stores jobs in PostgreSQL, enforces per-key rules, leases, retries and dead letters, runs schedules and delivers signed webhooks; workers run handlers through the worker SDK. Numbered notes at the bottom carry the detail.</desc>
   <defs>
@@ -112,7 +112,7 @@
   <text class="edgeLbl" x="1162" y="170" text-anchor="end">job.succeeded / failed / dead / cancelled</text>
   <text class="edgeLbl" x="1162" y="184" text-anchor="end" font-style="italic" fill="#64748b">signed · retried with backoff</text>
   <g transform="translate(40,560)">
-    <rect class="cluster" width="1160" height="626" rx="12"/>
+    <rect class="cluster" width="1160" height="641" rx="12"/>
 <text class="noteHead" x="20" y="14">Flow</text>
 <text class="note" x="20" y="32">1 An application enqueues a job: a name, a JSON payload and, optionally, a key. If a job with that key is already waiting, the server answers with that job instead of adding another.</text>
 <text class="note" x="20" y="47">2 A worker asks for work on a queue and is handed a job with a lease, a time limit it must keep extending.  3 While the handler runs, the worker heartbeats to extend the lease.  4</text>
@@ -144,11 +144,12 @@
 <text class="note" x="36" y="473">schedule:&lt;name&gt;, so a run that has not started absorbs the next tick instead of piling up. Schedules can be paused, resumed and run now.</text>
 <text class="note" x="20" y="491"><tspan font-weight="700">6</tspan> Every second: posts each due job event to its subscription's URL with an HMAC-SHA256 signature over the timestamp and body. Anything but a 2xx in time is retried with the same</text>
 <text class="note" x="36" y="506">backoff as jobs; after the last attempt a delivery is marked dead, stays visible with the receiver's last answer, and can be re-sent. At most 10 are in flight per subscription and</text>
-<text class="note" x="36" y="521">each is sent on its own, so a slow receiver delays only itself. Signing secrets are stored encrypted. Events carry status and metadata, not the job's output.</text>
-<text class="note" x="20" y="539"><tspan font-weight="700">7</tspan> A process running the SDK's Worker with the application's handlers registered by job name. It claims only the names it has handlers for, as many jobs as it has free slots, and</text>
-<text class="note" x="36" y="554">heartbeats every third of the lease while a handler runs. If the server says the attempt is no longer the live one, it cancels the handler and reports nothing. A handler that raises</text>
-<text class="note" x="36" y="569">is retried by the server; one that raises Discard is not. On SIGTERM it stops claiming and lets running handlers finish (30 s by default) before exiting.</text>
-<text class="note" x="20" y="587"><tspan font-weight="700">8</tspan> Endpoints the application exposes to be told that a job succeeded, failed (a retry is scheduled), died or was cancelled. They verify the signature over the raw body and reject old</text>
-<text class="note" x="36" y="602">timestamps (the SDK ships neeko.webhooks.verify), answer 2xx quickly, deduplicate on the event id because delivery is at-least-once, and do not rely on arrival order.</text>
+<text class="note" x="36" y="521">each is sent on its own, so a slow receiver delays only itself. A subscription can be paused: it is then sent nothing, and events that happen meanwhile are not kept for it. Signing</text>
+<text class="note" x="36" y="536">secrets are stored encrypted. Events carry status and metadata, not the job's output.</text>
+<text class="note" x="20" y="554"><tspan font-weight="700">7</tspan> A process running the SDK's Worker with the application's handlers registered by job name. It claims only the names it has handlers for, as many jobs as it has free slots, and</text>
+<text class="note" x="36" y="569">heartbeats every third of the lease while a handler runs. If the server says the attempt is no longer the live one, it cancels the handler and reports nothing. A handler that raises</text>
+<text class="note" x="36" y="584">is retried by the server; one that raises Discard is not. On SIGTERM it stops claiming and lets running handlers finish (30 s by default) before exiting.</text>
+<text class="note" x="20" y="602"><tspan font-weight="700">8</tspan> Endpoints the application exposes to be told that a job succeeded, failed (a retry is scheduled), died or was cancelled. They verify the signature over the raw body and reject old</text>
+<text class="note" x="36" y="617">timestamps (the SDK ships neeko.webhooks.verify), answer 2xx quickly, deduplicate on the event id because delivery is at-least-once, and do not rely on arrival order.</text>
   </g>
 </svg>

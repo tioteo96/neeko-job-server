@@ -98,6 +98,40 @@ pub(crate) async fn delete(
     Ok(StatusCode::NO_CONTENT)
 }
 
+/// `POST /v1/subscriptions/{id}/pause` — stop sending, and stop recording events
+/// for it.
+pub(crate) async fn pause(
+    State(state): State<AppState>,
+    auth: Auth,
+    Path(id): Path<String>,
+) -> Result<Json<SubscriptionBody>, ApiError> {
+    set_enabled(&state, auth, &id, false).await
+}
+
+/// `POST /v1/subscriptions/{id}/resume` — record and send again from now on (plus
+/// whatever was already waiting when it was paused).
+pub(crate) async fn resume(
+    State(state): State<AppState>,
+    auth: Auth,
+    Path(id): Path<String>,
+) -> Result<Json<SubscriptionBody>, ApiError> {
+    set_enabled(&state, auth, &id, true).await
+}
+
+async fn set_enabled(
+    state: &AppState,
+    auth: Auth,
+    id: &str,
+    enabled: bool,
+) -> Result<Json<SubscriptionBody>, ApiError> {
+    auth.require(Role::Admin)?;
+    let subscription = state
+        .store
+        .set_subscription_enabled(parse_id(id, "subscription")?, enabled)
+        .await?;
+    Ok(Json(SubscriptionBody { subscription }))
+}
+
 /// `GET /v1/subscriptions/{id}/deliveries?status=&limit=` — newest first.
 pub(crate) async fn deliveries(
     State(state): State<AppState>,

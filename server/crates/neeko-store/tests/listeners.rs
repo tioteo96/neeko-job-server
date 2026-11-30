@@ -299,8 +299,72 @@ async fn subscriptions_filter_by_event_and_job_name(pool: PgPool) {
     );
     assert!(
         deliveries(&store, &disabled).await.is_empty(),
-        "a disabled subscription records nothing"
+        "a paused subscription records nothing"
     );
+
+    // Pausing a subscription that has deliveries waiting: they stay where they are,
+    // nothing is sent, and events that happen meanwhile are not recorded for it.
+    let paused = store
+        .set_subscription_enabled(only_emails.id, false)
+        .await
+        .unwrap();
+    assert!(!paused.enabled);
+    store
+        .enqueue(job(&clock, json!({"name": "send_email"})))
+        .await
+        .unwrap();
+    let running = claim(&store).await;
+    store.ack(running.id, 1, None).await.unwrap();
+    let waiting = deliveries(&store, &only_emails).await;
+    assert_eq!(
+        waiting.len(),
+        1,
+        "the event during the pause was not recorded"
+    );
+    assert_eq!(
+        deliveries(&store, &everything).await.len(),
+        4,
+        "other subscribers got it"
+    );
+    let leased = store.lease_due_deliveries(clock.now(), 10).await.unwrap();
+    assert!(
+        leased
+            .iter()
+            .all(|d| d.delivery.subscription_id != only_emails.id),
+        "nothing is sent while paused"
+    );
+    // Resumed: what was waiting goes out, and new events are recorded again.
+    assert!(
+        store
+            .set_subscription_enabled(only_emails.id, true)
+            .await
+            .unwrap()
+            .enabled
+    );
+    let leased = store.lease_due_deliveries(clock.now(), 10).await.unwrap();
+    assert_eq!(
+        leased.iter().map(|d| d.delivery.id).collect::<Vec<_>>(),
+        [waiting[0].id]
+    );
+    store
+        .enqueue(job(&clock, json!({"name": "send_email"})))
+        .await
+        .unwrap();
+    let running = claim(&store).await;
+    store.ack(running.id, 1, None).await.unwrap();
+    assert_eq!(deliveries(&store, &only_emails).await.len(), 2);
+    // both calls are idempotent; an unknown id is not found
+    assert!(
+        store
+            .set_subscription_enabled(only_emails.id, true)
+            .await
+            .unwrap()
+            .enabled
+    );
+    assert!(matches!(
+        store.set_subscription_enabled(Uuid::now_v7(), false).await,
+        Err(StoreError::Job(Error::NotFound("subscription")))
+    ));
 
     // one event, several subscribers: the same event id, a delivery id each
     let for_everything = deliveries(&store, &everything).await;
@@ -381,6 +445,37 @@ async fn a_transition_and_its_event_commit_or_fail_together(pool: PgPool) {
         .unwrap();
     assert_eq!(store.reap(clock.now()).await.unwrap(), 3);
     assert_eq!(deliveries(&store, &subscription).await.len(), 4);
+}
+
+#[sqlx::test(migrator = "neeko_store::MIGRATOR")]
+async fn a_superseded_job_is_a_cancelled_event_not_a_dead_one(pool: PgPool) {
+    let (clock, store) = store(pool);
+    let subscription = subscribe_to_everything(&store).await;
+    let keyed = json!({"name": "sync", "key": "user:1"});
+    store.enqueue(job(&clock, keyed.clone())).await.unwrap();
+    let running = claim(&store).await;
+    let (queued, _) = store.enqueue(job(&clock, keyed)).await.unwrap();
+
+    // The running job fails with a retry due while another job with its key waits.
+    store
+        .fail(running.id, 1, json!({"type": "E", "message": "m"}), true)
+        .await
+        .unwrap();
+
+    let events = deliveries(&store, &subscription).await;
+    assert_eq!(events.len(), 1);
+    let event = &events[0].payload;
+    assert_eq!(
+        event["type"], "job.cancelled",
+        "a listener for job.dead hears nothing"
+    );
+    assert_eq!(event["job"]["status"], "cancelled");
+    assert_eq!(event["retry"], json!({"will_retry": false}));
+    // the event says why, and which job took over
+    assert_eq!(
+        event["job"]["last_error"],
+        json!({"type": "E", "message": "m", "superseded_by": queued.id})
+    );
 }
 
 // ---------------------------------------------------------------- subscriptions

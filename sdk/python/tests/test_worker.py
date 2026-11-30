@@ -160,10 +160,8 @@ def test_registration_rules() -> None:
 
     with pytest.raises(ValueError, match="already registered"):
         worker.handler("job")(handler)
-    with pytest.raises(TypeError, match="async"):
-
-        @worker.handler("sync")  # type: ignore[type-var]
-        def not_async() -> None: ...
+    with pytest.raises(TypeError, match="must be a function"):
+        worker.handler("not-callable")("a string")  # type: ignore[type-var]
 
     invalid: list[dict[str, Any]] = [
         {"queues": []},
@@ -522,3 +520,142 @@ async def test_a_server_outage_is_ridden_out() -> None:
         # the pause doubles after each failed claim: 1 s, then 2 s
         await eventually(lambda: bool(server.acks), timeout=10, what="the ack after the outage")
     assert len(server.claims) >= 3
+
+
+async def test_a_superseded_job_is_a_failure_but_not_a_dead_letter() -> None:
+    """The server may answer a fail with `cancelled`: a retry was due, but another
+    job with the same key is already queued and takes its place."""
+    server = FakeServer()
+    worker = worker_for(server)
+    calls: list[tuple[str, JobStatus, bool | None]] = []
+    worker.on_failure(
+        lambda job, error, will_retry: calls.append(("failure", job.status, will_retry))
+    )
+    worker.on_dead(lambda job, error: calls.append(("dead", job.status, None)))
+
+    @worker.handler("job")
+    async def handler() -> None:
+        raise ValueError("boom")
+
+    job_id = server.add("job")
+    superseded = dict(server.jobs[job_id], status="cancelled", attempt=1)
+    server.script("fail", reply(200, {"job": superseded}))
+    async with Running(worker):
+        await eventually(lambda: bool(calls), what="the failure hook")
+    assert calls == [("failure", JobStatus.CANCELLED, False)], "no dead-letter hook"
+
+
+# ---------------------------------------------------------------- plain (sync) handlers
+
+
+async def test_a_plain_function_handler_runs_in_a_thread_with_the_same_contract() -> None:
+    import threading
+
+    server = FakeServer()
+    worker = worker_for(server)
+    seen: list[tuple[str, dict[str, object]]] = []
+
+    @worker.handler("render")
+    def render(*, pages: int, **rest: object) -> dict[str, int]:
+        seen.append((threading.current_thread().name, {"pages": pages, **rest}))
+        return {"pages": pages}
+
+    @worker.handler("broken")
+    def broken() -> None:
+        raise ValueError("cannot render")
+
+    @worker.handler("hopeless")
+    def hopeless() -> None:
+        raise Discard("never")
+
+    render_id = server.add("render", {"pages": 3, "format": "pdf"})
+    server.add("broken")
+    server.add("hopeless")
+    async with Running(worker):
+        await eventually(lambda: len(server.acks) + len(server.fails) == 3, what="three outcomes")
+
+    assert seen[0][1] == {"pages": 3, "format": "pdf"}
+    assert seen[0][0].startswith("neeko-handler"), "not on the event loop's thread"
+    assert server.acks == [(render_id, {"attempt": 1, "result": {"pages": 3}})]
+    fails = {body["error"]["type"]: body for _, body in server.fails}
+    assert fails["ValueError"]["retry"] is True
+    assert fails["ValueError"]["error"]["message"] == "cannot render"
+    assert "Traceback" in fails["ValueError"]["error"]["traceback"]
+    assert fails["Discard"]["retry"] is False
+
+
+async def test_a_blocking_handler_does_not_stop_heartbeats_or_other_jobs() -> None:
+    import time as clock
+
+    server = FakeServer()
+    worker = worker_for(server, concurrency=2)
+    finished: list[str] = []
+
+    @worker.handler("crunch")
+    def crunch(*, label: str) -> None:
+        clock.sleep(0.4)  # blocks its thread, the way a long computation would
+        finished.append(label)
+
+    @worker.handler("quick")
+    async def quick() -> None:
+        finished.append("quick")
+
+    first = server.add("crunch", {"label": "a"})
+    server.add("crunch", {"label": "b"})
+    started = clock.monotonic()
+    async with Running(worker):
+        await eventually(lambda: len(server.heartbeats) >= 4, what="heartbeats while blocked")
+        assert not server.acks, "the handlers are still blocking"
+        await eventually(lambda: len(server.acks) == 2, what="both acks")
+        elapsed = clock.monotonic() - started
+        server.add("quick")
+        await eventually(lambda: len(server.acks) == 3, what="the async job")
+    assert sorted(finished) == ["a", "b", "quick"]
+    assert elapsed < 0.75, f"two 0.4 s handlers took {elapsed:.2f} s: they did not run in parallel"
+    assert {job_id for job_id, _ in server.heartbeats} >= {first}
+
+
+async def test_a_superseded_blocking_handler_reports_nothing() -> None:
+    import threading
+
+    server = FakeServer()
+    worker = worker_for(server)
+    release = threading.Event()
+    ended: list[str] = []
+
+    @worker.handler("crunch")
+    def crunch() -> None:
+        release.wait(5)
+        ended.append("ran to its end")  # a thread cannot be interrupted
+
+    job_id = server.add("crunch")
+    async with Running(worker):
+        await eventually(lambda: bool(server.heartbeats), what="a first heartbeat")
+        server.superseded.add(job_id)  # the server takes the job back
+        await asyncio.sleep(0.1)
+        release.set()
+        await eventually(lambda: bool(ended), what="the function to finish")
+        await asyncio.sleep(0.05)
+    assert server.acks == [] and server.fails == [], "the stale attempt reports nothing"
+
+
+async def test_shutdown_waits_for_a_blocking_handler() -> None:
+    import threading
+    import time as clock
+
+    server = FakeServer()
+    worker = worker_for(server, grace_seconds=5)
+    started = threading.Event()
+
+    @worker.handler("crunch")
+    def crunch() -> dict[str, bool]:
+        started.set()
+        clock.sleep(0.3)
+        return {"done": True}
+
+    job_id = server.add("crunch")
+    task = asyncio.create_task(worker.run(install_signal_handlers=False))
+    await eventually(started.is_set, what="the handler to start")
+    worker.stop()
+    await asyncio.wait_for(task, timeout=5)
+    assert server.acks == [(job_id, {"attempt": 1, "result": {"done": True}})]

@@ -178,6 +178,12 @@ pub trait ListenerStore: Send + Sync + 'static {
     /// Remove a subscription and its deliveries.
     async fn delete_subscription(&self, id: Uuid) -> Result<()>;
 
+    /// Pause (`false`) or resume (`true`) a subscription. While it is paused, events
+    /// are **not recorded** for it (they are never delivered to it), and deliveries
+    /// that were already waiting stay where they are; on resume those go out and new
+    /// events are recorded again.
+    async fn set_subscription_enabled(&self, id: Uuid, enabled: bool) -> Result<Subscription>;
+
     /// A subscription's deliveries, newest first.
     async fn list_deliveries(
         &self,

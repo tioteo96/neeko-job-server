@@ -133,6 +133,24 @@ impl ListenerStore for PgJobStore {
         Ok(())
     }
 
+    async fn set_subscription_enabled(&self, id: Uuid, enabled: bool) -> Result<Subscription> {
+        let updated = sqlx::query_as!(
+            Subscription,
+            "UPDATE subscriptions SET enabled = $2, updated_at = $3 WHERE id = $1
+             RETURNING id, events, names, url, enabled, timeout_seconds, max_attempts,
+                       created_at, updated_at",
+            id,
+            enabled,
+            self.clock.now(),
+        )
+        .fetch_optional(&self.pool)
+        .await?
+        .ok_or(Error::NotFound("subscription"))?;
+        tracing::info!(subscription_id = %id, enabled, "subscription {}",
+            if enabled { "resumed" } else { "paused" });
+        Ok(updated)
+    }
+
     async fn list_deliveries(
         &self,
         subscription_id: Uuid,
@@ -203,7 +221,8 @@ impl ListenerStore for PgJobStore {
         if !locked {
             return Ok(Vec::new()); // another replica is delivering
         }
-        // `free`: how many more each enabled subscription may have in flight.
+        // `free`: how many more each enabled subscription may have in flight (a paused
+        // subscription gets none: what was already waiting for it stays waiting).
         // `picked`: for each, that many of its oldest due deliveries, read off an
         // index in order of occurrence — the cost does not grow with the backlog.
         let rows = sqlx::query!(

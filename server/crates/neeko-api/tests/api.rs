@@ -270,6 +270,8 @@ enum Route {
     CreateSubscription,
     ListSubscriptions,
     ShowSubscription,
+    PauseSubscription,
+    ResumeSubscription,
     DeleteSubscription,
     ListDeliveries,
     Redeliver,
@@ -278,7 +280,7 @@ enum Route {
 
 /// **The authoritative role matrix** (`docs/SPEC.md` §9.1): which role, besides
 /// admin, may use each route. An admin token may use all of them.
-const MATRIX: [(Route, &str, Option<Role>); 24] = [
+const MATRIX: [(Route, &str, Option<Role>); 26] = [
     (Route::Enqueue, "POST /v1/jobs", Some(Role::Producer)),
     (Route::ShowJob, "GET /v1/jobs/{id}", Some(Role::Producer)),
     (Route::ListJobs, "GET /v1/jobs", None),
@@ -319,6 +321,16 @@ const MATRIX: [(Route, &str, Option<Role>); 24] = [
     (Route::CreateSubscription, "POST /v1/subscriptions", None),
     (Route::ListSubscriptions, "GET /v1/subscriptions", None),
     (Route::ShowSubscription, "GET /v1/subscriptions/{id}", None),
+    (
+        Route::PauseSubscription,
+        "POST /v1/subscriptions/{id}/pause",
+        None,
+    ),
+    (
+        Route::ResumeSubscription,
+        "POST /v1/subscriptions/{id}/resume",
+        None,
+    ),
     (
         Route::DeleteSubscription,
         "DELETE /v1/subscriptions/{id}",
@@ -432,6 +444,16 @@ impl Server {
             Route::ShowSubscription => (
                 Method::GET,
                 format!("/v1/subscriptions/{}", subscription().await),
+                None,
+            ),
+            Route::PauseSubscription => (
+                Method::POST,
+                format!("/v1/subscriptions/{}/pause", subscription().await),
+                None,
+            ),
+            Route::ResumeSubscription => (
+                Method::POST,
+                format!("/v1/subscriptions/{}/resume", subscription().await),
                 None,
             ),
             Route::DeleteSubscription => (
@@ -2493,6 +2515,69 @@ async fn deliveries_leave_in_order_of_occurrence_and_a_slow_receiver_stalls_only
     // and its queue moves on behind it
     slow.wait_for(6).await;
     assert_eq!(deliverer.failed_total(), 1);
+    deliverer.stop();
+}
+
+#[sqlx::test(migrator = "neeko_store::MIGRATOR")]
+async fn a_paused_subscription_gets_nothing_until_it_is_resumed(
+    _shared: PgPoolOptions,
+    db: PgConnectOptions,
+) {
+    let server = Server::start(db).await;
+    let receiver = Receiver::start().await;
+    let subscription = server
+        .subscribe(&receiver, json!({"events": ["job.succeeded"]}))
+        .await;
+    let deliverer = server.deliverer(10);
+    server.succeed("send_email").await;
+    receiver.wait_for(1).await;
+
+    // pause
+    let path = format!("/v1/subscriptions/{subscription}");
+    let (status, body) = server
+        .post(&format!("{path}/pause"), ADMIN, Value::Null)
+        .await;
+    assert_eq!(
+        (status, &body["subscription"]["enabled"]),
+        (StatusCode::OK, &json!(false))
+    );
+    let (_, shown) = server.get(&path, ADMIN).await;
+    assert_eq!(shown["subscription"]["enabled"], false);
+    for _ in 0..3 {
+        server.succeed("send_email").await;
+    }
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert_eq!(receiver.hits().len(), 1, "nothing is sent while paused");
+    assert_eq!(
+        server.deliveries(&subscription).await.len(),
+        1,
+        "and nothing is recorded"
+    );
+
+    // resume: no backlog arrives; events from now on do
+    let (status, body) = server
+        .post(&format!("{path}/resume"), ADMIN, Value::Null)
+        .await;
+    assert_eq!(
+        (status, &body["subscription"]["enabled"]),
+        (StatusCode::OK, &json!(true))
+    );
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert_eq!(
+        receiver.hits().len(),
+        1,
+        "events from the pause are not delivered later"
+    );
+    let job = server.succeed("send_email").await;
+    let hit = receiver.wait_for(2).await.remove(1);
+    assert_eq!(hit.event()["job"]["id"], json!(job));
+    assert!(hit.is_signed_with(WEBHOOK_SECRET));
+
+    for action in ["pause", "resume"] {
+        let missing = format!("/v1/subscriptions/00000000-0000-7000-8000-000000000000/{action}");
+        let (status, _) = server.post(&missing, ADMIN, Value::Null).await;
+        assert_eq!(status, StatusCode::NOT_FOUND);
+    }
     deliverer.stop();
 }
 

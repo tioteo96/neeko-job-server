@@ -15,6 +15,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import os
+import time
 
 from neeko import Discard, Job, Worker
 
@@ -32,8 +33,10 @@ async def send_welcome_email(*, user_id: int) -> None:
 
 
 @worker.handler("rebuild_search_index")
-async def rebuild_search_index(*, collection: str) -> dict[str, object]:
-    await asyncio.sleep(1.0)
+def rebuild_search_index(*, collection: str) -> dict[str, object]:
+    # A plain function: the worker runs it in a thread, so blocking or CPU-heavy
+    # work here does not hold up the other handlers or this job's heartbeats.
+    time.sleep(1.0)
     return {"collection": collection, "documents": 1280}  # a small dict becomes the result
 
 

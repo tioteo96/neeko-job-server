@@ -268,3 +268,29 @@ async def test_graceful_shutdown_mid_job_acks_after_the_signal(
     assert (done.status, done.attempt, done.result) == (JobStatus.SUCCEEDED, 1, {"finished": True})
     assert done.finished_at is not None and done.finished_at > signalled_at
     await client.cancel(waiting.id)
+
+
+async def test_a_blocking_plain_function_handler_keeps_its_lease(
+    server: Server, client: Client, queue: str
+) -> None:
+    """A plain `def` handler blocks for longer than the 5 s lease; because it runs in
+    a thread, the worker keeps heartbeating and the job finishes on its first attempt."""
+    import time
+
+    worker = worker_on(server, queue, lease_seconds=5)
+
+    @worker.handler("crunch")
+    def crunch(*, seconds: float) -> dict[str, float]:
+        time.sleep(seconds)  # blocks, as a long computation would
+        return {"crunched": seconds}
+
+    job = await client.enqueue("crunch", payload={"seconds": 8}, queue=queue)
+    task = asyncio.create_task(worker.run(install_signal_handlers=False))
+    try:
+        done = await finished(client, job.id, timeout=30)
+    finally:
+        worker.stop()
+        await task
+    assert (done.status, done.attempt, done.result) == (JobStatus.SUCCEEDED, 1, {"crunched": 8})
+    assert done.attempts is not None
+    assert [a.outcome for a in done.attempts] == [AttemptOutcome.SUCCEEDED]

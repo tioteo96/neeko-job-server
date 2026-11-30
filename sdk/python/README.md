@@ -81,7 +81,7 @@ connection error, a timeout or a 5xx answer.
 | `enqueue` **without** a key | **never** | a repeat could create a duplicate job. A timeout raises `TransportError` and the job may or may not exist. If that matters, give the job a key. |
 | `cancel` | yes | cancelling a cancelled job is a no-op: the SDK returns the job |
 | `retry` | never | a second re-queue could run the job once more than intended |
-| `pause_schedule`, `resume_schedule`, `run_schedule_now` | yes | idempotent; run-now is a keyed enqueue |
+| `pause_schedule`, `resume_schedule`, `pause_subscription`, `resume_subscription`, `run_schedule_now` | yes | idempotent; run-now is a keyed enqueue |
 | `create_schedule`, `create_subscription`, `delete_*`, `redeliver` | never | a repeat of a call that did land would fail or act twice |
 
 ### Errors
@@ -140,6 +140,8 @@ subscription = await client.create_subscription(
     events=["job.succeeded", "job.dead"],     # also: job.failed, job.cancelled
     names=["send_email"],                     # optional: only these job names
 )
+await client.pause_subscription(subscription.id)    # stop sending; events meanwhile are dropped
+await client.resume_subscription(subscription.id)
 await client.list_deliveries(subscription.id, status="dead")   # what was never accepted
 await client.redeliver(delivery_id)
 await client.delete_subscription(subscription.id)
@@ -199,9 +201,17 @@ await worker.run()           # until SIGINT / SIGTERM
 
 ### The handler contract
 
-- A handler is an `async` function registered under a job name. The worker claims
+- A handler is a function registered under a job name. The worker claims
   **only the names it has handlers for**, so different deployments can serve different
   job names from the same queue.
+- It may be **`async def` or plain `def`**:
+  - an `async def` handler runs on the worker's event loop and **must not block it**:
+    no long computation and no blocking I/O, or every running job's heartbeat stalls.
+    Move blocking work out with `await asyncio.to_thread(...)`;
+  - a plain `def` handler runs in a thread (one per `concurrency` slot), so it may
+    block. Use it for CPU-heavy or blocking code. Python threads share one
+    interpreter lock, so pure-Python computation does not get faster with more of
+    them; for real CPU parallelism run more worker processes.
 - The job's payload keys arrive as **keyword arguments**. Accept `**_` if producers may
   add keys later.
 - **Returning** a small `dict` (JSON, at most 16 KiB) stores it as the job's
@@ -227,6 +237,8 @@ server answers that the attempt is no longer the live one (the lease expired and
 job was handed to someone else), the worker **cancels the handler** and reports
 nothing for it: that attempt's outcome no longer counts. Handlers that cannot be
 interrupted safely should finish well within the lease, or use a longer lease.
+A plain `def` handler cannot be cancelled at all — a thread runs to its end — so
+there the worker only stops waiting for it and discards its outcome.
 
 ### Concurrency and queues
 
@@ -239,7 +251,8 @@ between the queues' claims; run one `Worker` per queue if a queue needs slots of
 On SIGINT or SIGTERM (or `worker.stop()`), the worker stops claiming and lets running
 handlers finish for up to `grace_seconds` (default 30), acking them as usual. Handlers
 still running after that are cancelled and their attempts handed back to the server as
-failed, with retry. **Set your deployment's stop timeout to at least `grace_seconds`**
+failed, with retry. (A plain `def` handler still running then keeps the process alive
+until it returns or the platform kills it.) **Set your deployment's stop timeout to at least `grace_seconds`**
 (for example `terminationGracePeriodSeconds`, or `stop_grace_period` in Compose);
 otherwise the process is killed mid-handler and those jobs wait for their leases to
 expire.
@@ -251,6 +264,11 @@ worker.on_success(lambda job: ...)
 worker.on_failure(lambda job, error, will_retry: ...)
 worker.on_dead(lambda job, error: ...)
 ```
+
+`will_retry` is the server's decision. When it is `False` the job is normally dead and
+`on_dead` runs as well. The exception: the server cancels a failed job instead of
+retrying it when another job with the same key is already queued to do the work
+(`job.status` is then `cancelled`, and `on_dead` does not run).
 
 Hooks run inside the worker process after an outcome was reported: use them for logging
 and metrics. They are **not** a way to tell another service that a job finished: a hook

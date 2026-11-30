@@ -594,8 +594,9 @@ impl JobStore for PgJobStore {
         let now = self.clock.now();
         let jitter = self.jitter();
         for _ in 0..KEY_RACE_RETRIES {
-            // `d` decides: re-queue only when a retry is allowed, attempts are left
-            // and no other job with this key is already queued (P3a). The delay is
+            // `d` decides, as neeko_core::transition::after_failure does: no retry
+            // due → dead; retry due → queued, unless another job with this key is
+            // already queued (P3a), in which case this one is superseded → cancelled. The delay is
             // neeko_core::backoff_delay_at(backoff, attempt, $6), computed here so the
             // whole transition stays one round trip.
             let outcome = job_query!(
@@ -611,7 +612,9 @@ impl JobStore for PgJobStore {
                        FOR UPDATE OF jobs
                   ), j AS (
                     UPDATE jobs
-                       SET status = CASE WHEN d.retryable AND d.blocker IS NULL THEN 'queued' ELSE 'dead' END,
+                       SET status = CASE WHEN NOT d.retryable THEN 'dead'
+                                         WHEN d.blocker IS NULL THEN 'queued'
+                                         ELSE 'cancelled' END,
                            run_at = CASE WHEN d.retryable AND d.blocker IS NULL
                                     THEN $5::timestamptz + make_interval(secs => $6::float8 * least(
                                            jobs.backoff_cap_seconds,

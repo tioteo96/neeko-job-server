@@ -21,9 +21,10 @@ pub enum Action {
     Heartbeat,
     /// `running → succeeded`
     Ack,
-    /// `running → queued | dead`
+    /// `running → queued | dead | cancelled` (cancelled: superseded, see
+    /// [`after_failure`])
     Fail,
-    /// `running → queued | dead`, by the reaper
+    /// `running → queued | dead | cancelled`, by the reaper
     ExpireLease,
     /// `queued → cancelled`
     Cancel,
@@ -112,19 +113,22 @@ pub fn lease_expired(lease_expires_at: Option<DateTime<Utc>>, now: DateTime<Utc>
 
 /// Where a job goes when attempt number `attempt` fails or its lease expires.
 ///
-/// `queued` when the caller allows a retry, attempts are left, and no other job with
-/// the same key is already queued (`key_already_queued`: re-queueing would break
-/// debounce, P3a — the queued job stands in for the retry); otherwise `dead`.
+/// - `queued`: the caller allows a retry and attempts are left.
+/// - `cancelled`: a retry was due, but another job with the same key is already
+///   queued (`key_already_queued`). Re-queueing would break debounce (P3a), and the
+///   queued job will do the work, so this one is *superseded*: it ends quietly, not
+///   as a dead letter.
+/// - `dead`: no retry was due — the handler asked for none, or attempts ran out.
 pub fn after_failure(
     attempt: i32,
     max_attempts: i32,
     retry_allowed: bool,
     key_already_queued: bool,
 ) -> JobStatus {
-    if retry_allowed && attempt < max_attempts && !key_already_queued {
-        JobStatus::Queued
-    } else {
-        JobStatus::Dead
+    match (retry_allowed && attempt < max_attempts, key_already_queued) {
+        (true, false) => JobStatus::Queued,
+        (true, true) => JobStatus::Cancelled,
+        (false, _) => JobStatus::Dead,
     }
 }
 
@@ -239,8 +243,13 @@ mod tests {
         assert_eq!(after_failure(1, 1, true, false), Dead);
         // the handler asked not to retry
         assert_eq!(after_failure(1, 5, false, false), Dead);
-        // another job with the same key is already queued
-        assert_eq!(after_failure(1, 5, true, true), Dead);
+        // a retry was due, but another job with the same key is already queued:
+        // superseded, which is not a dead letter
+        assert_eq!(after_failure(1, 5, true, true), Cancelled);
+        assert_eq!(after_failure(4, 5, true, true), Cancelled);
+        // no retry was due anyway: dead, whatever is queued
+        assert_eq!(after_failure(5, 5, true, true), Dead);
+        assert_eq!(after_failure(1, 5, false, true), Dead);
     }
 
     #[test]

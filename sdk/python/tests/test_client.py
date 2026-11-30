@@ -330,6 +330,9 @@ async def test_subscription_and_delivery_calls() -> None:
         reply(201, subscription),
         reply(200, fixture("subscription_list")),
         reply(200, subscription),
+        TIMED_OUT,  # pause and resume are safe to repeat
+        reply(200, subscription),
+        reply(200, subscription),
         reply(200, deliveries),
         reply(200, fixture("delivery")),
         reply(204),
@@ -345,6 +348,8 @@ async def test_subscription_and_delivery_calls() -> None:
         assert created.names == ("send_email",) and not hasattr(created, "secret")
         assert len(await client.list_subscriptions()) == 1
         assert (await client.get_subscription(subscription_id)).url == created.url
+        assert (await client.pause_subscription(subscription_id)).id == created.id
+        assert (await client.resume_subscription(subscription_id)).id == created.id
         listed = await client.list_deliveries(subscription_id, status="dead", limit=2)
         assert [d.event for d in listed] == ["job.cancelled", "job.succeeded"]
         again = await client.redeliver(listed[0].id)
@@ -358,14 +363,17 @@ async def test_subscription_and_delivery_calls() -> None:
         "names": ["send_email"],
         "timeout_seconds": 5,
     }
-    listing = script.requests[3]
+    prefix = f"/v1/subscriptions/{subscription_id}"
+    paths = [r.url.path.removeprefix(prefix) for r in script.requests]
+    assert paths[3:6] == ["/pause", "/pause", "/resume"]
+    listing = script.requests[6]
     assert listing.url.path == f"/v1/subscriptions/{subscription_id}/deliveries"
     assert dict(listing.url.params) == {"limit": "2", "status": "dead"}
-    assert (script.requests[4].method, script.requests[4].url.path) == (
+    assert (script.requests[7].method, script.requests[7].url.path) == (
         "POST",
         f"/v1/deliveries/{listed[0].id}/redeliver",
     )
-    assert script.requests[5].method == "DELETE"
+    assert script.requests[8].method == "DELETE"
 
 
 def test_sync_facade_covers_schedules_and_listeners() -> None:
@@ -381,6 +389,8 @@ def test_sync_facade_covers_schedules_and_listeners() -> None:
         reply(204),
         reply(201, subscription),
         reply(200, fixture("subscription_list")),
+        reply(200, subscription),
+        reply(200, subscription),
         reply(200, subscription),
         reply(200, fixture("delivery_list")),
         reply(200, fixture("delivery")),
@@ -401,6 +411,8 @@ def test_sync_facade_covers_schedules_and_listeners() -> None:
         )
         assert client.list_subscriptions()[0].id == hook.id
         assert client.get_subscription(hook.id).id == hook.id
+        assert client.pause_subscription(hook.id).id == hook.id
+        assert client.resume_subscription(hook.id).id == hook.id
         delivery = client.list_deliveries(hook.id)[0]
         assert client.redeliver(delivery.id).attempt == 0
         client.delete_subscription(hook.id)

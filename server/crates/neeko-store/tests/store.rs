@@ -565,30 +565,55 @@ async fn a_retry_is_superseded_when_its_key_is_already_queued(pool: PgPool) {
     let spec = json!({"name": "sync", "key": "user:1"});
     store.enqueue(job(&clock, spec.clone())).await.unwrap();
     let running = claim_one(&store, "w").await;
-    let (queued, _) = store.enqueue(job(&clock, spec)).await.unwrap();
+    let (queued, _) = store.enqueue(job(&clock, spec.clone())).await.unwrap();
 
-    // Re-queueing `running` would put two queued jobs under one key (P3a); the
-    // queued job stands in for the retry and the failed one is dead-lettered.
+    // Re-queueing `running` would put two queued jobs under one key (P3a). The
+    // queued job will do the work, so the failed one is superseded: it ends
+    // cancelled — not dead, which would report a failure nobody has to act on.
     let failed = store
         .fail(running.id, 1, json!({"type": "E", "message": "m"}), true)
         .await
         .unwrap();
-    assert_eq!(failed.status, JobStatus::Dead);
+    assert_eq!(failed.status, JobStatus::Cancelled);
+    assert_eq!(failed.finished_at, Some(clock.now()));
     assert_eq!(
         failed.last_error,
         Some(json!({"type": "E", "message": "m", "superseded_by": queued.id}))
     );
-    // the operator cannot re-queue it either while the key is taken
+    let attempts = store.attempts(running.id).await.unwrap();
     assert_eq!(
-        conflict(store.retry(running.id).await),
+        attempts[0].outcome,
+        Some(AttemptOutcome::Failed),
+        "the attempt did fail"
+    );
+    let stats = store.stats().await.unwrap();
+    assert_eq!((stats[0].queued, stats[0].dead), (1, 0), "no dead letter");
+    // the job that superseded it runs as usual
+    assert_eq!(claim_one(&store, "w").await.id, queued.id);
+
+    // When no retry was due anyway, a queued job with the key changes nothing: the
+    // failure is final and the job is a dead letter.
+    let (behind, _) = store.enqueue(job(&clock, spec)).await.unwrap();
+    let discarded = store
+        .fail(queued.id, 1, json!({"type": "E", "message": "m"}), false)
+        .await
+        .unwrap();
+    assert_eq!(discarded.status, JobStatus::Dead);
+    assert_eq!(
+        discarded.last_error,
+        Some(json!({"type": "E", "message": "m"}))
+    );
+    // …and an operator cannot re-queue that dead letter while its key is taken
+    assert_eq!(
+        conflict(store.retry(queued.id).await),
         Conflict::KeyAlreadyQueued {
             key: "user:1".into()
         }
     );
     // once the queued job has moved on, the retry is allowed
-    assert_eq!(claim_one(&store, "w").await.id, queued.id);
+    assert_eq!(claim_one(&store, "w").await.id, behind.id);
     assert_eq!(
-        store.retry(running.id).await.unwrap().status,
+        store.retry(queued.id).await.unwrap().status,
         JobStatus::Queued
     );
 }
@@ -830,8 +855,8 @@ async fn reap_handles_many_jobs_and_a_superseded_key(pool: PgPool) {
     let superseded = store.get(first.id).await.unwrap();
     assert_eq!(
         superseded.status,
-        JobStatus::Dead,
-        "its key is already queued"
+        JobStatus::Cancelled,
+        "its key is already queued: superseded, not dead"
     );
     assert_eq!(
         superseded.last_error.unwrap()["superseded_by"],

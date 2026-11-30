@@ -1,5 +1,5 @@
-<svg viewBox="0 0 1240 875" xmlns="http://www.w3.org/2000/svg" role="img" style="font-family:ui-sans-serif,system-ui,sans-serif;">
-<rect x="0" y="0" width="1240" height="875" fill="#ffffff"/>
+<svg viewBox="0 0 1240 908" xmlns="http://www.w3.org/2000/svg" role="img" style="font-family:ui-sans-serif,system-ui,sans-serif;">
+<rect x="0" y="0" width="1240" height="908" fill="#ffffff"/>
   <title>neeko — job state machine</title>
   <desc>States queued, running, succeeded, dead, cancelled with every transition labelled by who requests it and what the server checks; lease expiry and operator retry drawn dashed.</desc>
   <defs>
@@ -76,8 +76,10 @@
   <path class="arrow" d="M720,215 C 800,215 840,300 920,300"/>
   <circle class="stepNum" cx="820" cy="272" r="12"/><text class="stepText" x="820" y="276">7</text>
   <text class="edgeLbl" x="905" y="326" text-anchor="end">fail with no retry · attempts exhausted ·</text>
-  <text class="edgeLbl" x="905" y="340" text-anchor="end">lease expired on the last attempt ·</text>
-  <text class="edgeLbl" x="905" y="354" text-anchor="end">a retry whose key is already queued again</text>
+  <text class="edgeLbl" x="905" y="340" text-anchor="end">lease expired on the last attempt</text>
+  <path class="arrowDot" d="M640,240 L640,412 L300,412"/>
+  <circle class="stepNum" cx="470" cy="412" r="12"/><text class="stepText" x="470" y="416">10</text>
+  <text class="edgeLbl" x="488" y="432">a retry is due, but its key is queued again (server)</text>
   <path class="arrow" d="M190,240 L190,360"/>
   <circle class="stepNum" cx="190" cy="300" r="12"/><text class="stepText" x="190" y="304">8</text>
   <text class="edgeLbl" x="172" y="298" text-anchor="end">cancel</text>
@@ -86,7 +88,7 @@
   <circle class="stepNum" cx="600" cy="470" r="12"/><text class="stepText" x="600" y="474">9</text>
   <text class="edgeLbl" x="618" y="462">retry (admin): dead → queued, attempt counter continues</text>
   <g transform="translate(40,520)">
-    <rect class="cluster" width="1160" height="335" rx="12"/>
+    <rect class="cluster" width="1160" height="368" rx="12"/>
 <text class="noteHead" x="20" y="14">Transitions (who asks, what the server checks)</text>
 <text class="note" x="20" y="32"><tspan font-weight="700">1</tspan> enqueue. Producer. Server validates, then: no key → insert; key present and a queued job with that key exists → return it with deduplicated: true; otherwise insert. A schedule tick</text>
 <text class="note" x="36" y="47">(or run-now) is the same transition with the schedule's template and the key schedule:&lt;name&gt;. Not an event.</text>
@@ -95,16 +97,18 @@
 <text class="note" x="20" y="98"><tspan font-weight="700">3</tspan> heartbeat. Worker, every third of the lease. Only if the attempt number is still the live one; otherwise 409, and the SDK cancels the handler and reports nothing more for that</text>
 <text class="note" x="36" y="113">attempt. Sets lease_expires_at = now + lease_seconds. An attempt stays live until the reaper acts on it, so a heartbeat that arrives after the lease ran out but before the reaper</text>
 <text class="note" x="36" y="128">still rescues the job.</text>
-<text class="note" x="20" y="146"><tspan font-weight="700">4</tspan> fail with retry. Worker, and only while the attempt is live. If retry is allowed, attempt &lt; max_attempts and no other job with the same key is already queued, the job goes back to</text>
-<text class="note" x="36" y="161">queued with run_at = now + backoff (exponential, capped, with full jitter) and last_error set; the attempt row is closed as failed. Writes the job.failed event.</text>
+<text class="note" x="20" y="146"><tspan font-weight="700">4</tspan> fail with retry. Worker, and only while the attempt is live. If retry is allowed, attempt &lt; max_attempts and no other job with the same key is already queued (see 10), the job</text>
+<text class="note" x="36" y="161">goes back to queued with run_at = now + backoff (exponential, capped, with full jitter) and last_error set; the attempt row is closed as failed. Writes the job.failed event.</text>
 <text class="note" x="20" y="179"><tspan font-weight="700">5</tspan> ack. Worker, attempt live. Stores the optional small result, sets finished_at, closes the attempt row as succeeded, writes the job.succeeded event.</text>
 <text class="note" x="20" y="197"><tspan font-weight="700">6</tspan> lease expired. The reaper, every few seconds. A running job whose lease has passed is treated exactly like a failed attempt with error type lease_expired: back to queued with backoff</text>
-<text class="note" x="36" y="212">(a job.failed event), or dead if that was the last attempt (job.dead). A worker that comes back later gets 409 on its next call.</text>
-<text class="note" x="20" y="230"><tspan font-weight="700">7</tspan> fail without retry. Worker said retry: false (the SDK raises Discard for payloads it can never process), or attempts are exhausted, or the lease expired on the last attempt. Also: a</text>
-<text class="note" x="36" y="245">retry is due but another job with the same key was queued in the meantime. Only one job per key may wait, so the queued one stands in for the retry and this one goes to dead, with</text>
-<text class="note" x="36" y="260">last_error.superseded_by naming it. Writes the job.dead event. Dead jobs are kept until an operator retries or deletes them.</text>
-<text class="note" x="20" y="278"><tspan font-weight="700">8</tspan> cancel. Producer or admin. Only from queued; anything else is 409. Writes the job.cancelled event.</text>
-<text class="note" x="20" y="296"><tspan font-weight="700">9</tspan> retry. Admin, from dead only. max_attempts is raised so at least one more attempt is allowed, run_at = now, status queued; the attempt counter keeps counting so the history stays</text>
-<text class="note" x="36" y="311">readable. Refused with 409 while another job with the same key is queued. Not an event.</text>
+<text class="note" x="36" y="212">(a job.failed event), dead if that was the last attempt (job.dead), or cancelled if it is superseded (10). A worker that comes back later gets 409 on its next call.</text>
+<text class="note" x="20" y="230"><tspan font-weight="700">7</tspan> fail without retry. Worker said retry: false (the SDK raises Discard for payloads it can never process), or attempts are exhausted, or the lease expired on the last attempt. Nobody</text>
+<text class="note" x="36" y="245">will do this work now: writes the job.dead event. Dead jobs are kept until an operator retries or deletes them.</text>
+<text class="note" x="20" y="263"><tspan font-weight="700">8</tspan> cancel. Producer or admin. Only from queued; anything else is 409: a running job is never interrupted. Writes the job.cancelled event.</text>
+<text class="note" x="20" y="281"><tspan font-weight="700">9</tspan> retry. Admin, from dead only. max_attempts is raised so at least one more attempt is allowed, run_at = now, status queued; the attempt counter keeps counting so the history stays</text>
+<text class="note" x="36" y="296">readable. Refused with 409 while another job with the same key is queued. Not an event.</text>
+<text class="note" x="20" y="314"><tspan font-weight="700">10</tspan> superseded. The server alone. An attempt failed (or its lease expired) and a retry is due, but another job with the same key was queued in the meantime. Only one job per key may</text>
+<text class="note" x="36" y="329">wait, and the queued one will do the work, so the failed job ends cancelled, with last_error.superseded_by naming the other. It is not a dead letter: it writes job.cancelled, not</text>
+<text class="note" x="36" y="344">job.dead.</text>
   </g>
 </svg>

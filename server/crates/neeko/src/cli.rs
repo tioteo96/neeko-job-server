@@ -327,6 +327,17 @@ pub enum SubscriptionsCommand {
         #[arg(long)]
         max_attempts: Option<i32>,
     },
+    /// Stop sending to a subscription. Events that happen while it is paused are
+    /// not kept for it.
+    Pause {
+        /// The subscription id.
+        id: Uuid,
+    },
+    /// Send to a paused subscription again, from now on.
+    Resume {
+        /// The subscription id.
+        id: Uuid,
+    },
     /// Delete a subscription and its deliveries.
     Delete {
         /// The subscription id.
@@ -352,7 +363,7 @@ pub async fn subscriptions(
                     if subscription.enabled {
                         "enabled"
                     } else {
-                        "disabled"
+                        "paused"
                     },
                     subscription.events.join(","),
                     subscription.url,
@@ -384,6 +395,14 @@ pub async fn subscriptions(
             let sealed = key.seal(new.secret.as_bytes(), id.as_bytes());
             let subscription = store.create_subscription(id, &new, &sealed).await?;
             println!("{} created", subscription.id);
+        }
+        SubscriptionsCommand::Pause { id } => {
+            store.set_subscription_enabled(id, false).await?;
+            println!("{id} paused; events that happen while it is paused will not be sent to it");
+        }
+        SubscriptionsCommand::Resume { id } => {
+            store.set_subscription_enabled(id, true).await?;
+            println!("{id} resumed");
         }
         SubscriptionsCommand::Delete { id } => {
             store.delete_subscription(id).await?;

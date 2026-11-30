@@ -31,10 +31,10 @@ documents needed to run it and to write SDKs in other languages.
   pause, resume, run-now.
 - Listeners: job events (`job.succeeded`, `job.failed`, `job.dead`, `job.cancelled`)
   recorded in the same statement as the transition and delivered as HMAC-signed
-  webhooks with retries, dead deliveries and redelivery. Subscription secrets are
-  encrypted at rest.
-- Managed API tokens with three roles (producer, worker, admin), stored as SHA-256
-  hashes and cached briefly in memory.
+  webhooks with retries, dead deliveries and redelivery. Subscriptions can be paused
+  and resumed. Subscription secrets are encrypted at rest.
+- Managed API tokens (`neeko_…`) with three roles (producer, worker, admin), stored
+  as SHA-256 hashes and cached briefly in memory.
 - `/metrics` in Prometheus format, structured JSON logs with a request id on every
   line, `/healthz`, `/readyz`; optional OpenTelemetry trace export (`otel` feature).
 - Operator CLI in the same binary, working directly on the database: `jobs`,
@@ -47,8 +47,9 @@ documents needed to run it and to write SDKs in other languages.
 - `Client`, asynchronous with a blocking facade: jobs, schedules, subscriptions,
   deliveries. Typed errors; one retry on calls that are safe to repeat, and never on
   an enqueue without a key.
-- `Worker`: handlers by job name, batch long-poll claims, heartbeats, `Discard`,
-  in-process hooks, graceful shutdown with a grace period.
+- `Worker`: handlers by job name (`async def`, or plain `def` run in a thread), batch
+  long-poll claims, heartbeats, `Discard`, in-process hooks, graceful shutdown with a
+  grace period.
 - `neeko.webhooks.verify` for receivers.
 
 **Documents and tooling**

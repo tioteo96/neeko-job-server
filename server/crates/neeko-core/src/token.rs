@@ -1,8 +1,10 @@
 //! API tokens and roles (`docs/SPEC.md` §9).
 //!
-//! A token is 32 random bytes written as 43 URL-safe base64 characters. The server
-//! keeps only its SHA-256 hash: a token is high-entropy, so a fast hash is enough and
-//! a database leak does not reveal any token.
+//! A token is the prefix `neeko_` followed by 32 random bytes written as 43 URL-safe
+//! base64 characters. The prefix carries no secret: it lets secret scanners, and
+//! people reading a configuration file, recognise a neeko token. The server keeps
+//! only the SHA-256 hash of the whole token: it is high-entropy, so a fast hash is
+//! enough and a database leak does not reveal any token.
 
 use std::fmt;
 use std::str::FromStr;
@@ -82,12 +84,16 @@ pub struct ApiToken {
 /// The SHA-256 hash of a token: what is stored and looked up.
 pub type TokenHash = [u8; 32];
 
-/// A new random token: 32 bytes from the operating system's generator, as 43
-/// URL-safe base64 characters without padding.
+/// What every generated token starts with.
+pub const TOKEN_PREFIX: &str = "neeko_";
+
+/// A new random token: [`TOKEN_PREFIX`], then 32 bytes from the operating system's
+/// generator as 43 URL-safe base64 characters without padding (49 characters in all).
 pub fn generate_token() -> String {
     let mut bytes = [0_u8; 32];
     rand::rngs::OsRng.fill_bytes(&mut bytes);
-    base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(bytes)
+    let random = base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(bytes);
+    format!("{TOKEN_PREFIX}{random}")
 }
 
 /// The hash under which `token` is stored.
@@ -100,10 +106,14 @@ mod tests {
     use super::*;
 
     #[test]
-    fn tokens_are_43_url_safe_characters_and_never_repeat() {
+    fn tokens_are_prefixed_url_safe_and_never_repeat() {
         let tokens: Vec<String> = (0..100).map(|_| generate_token()).collect();
         for token in &tokens {
-            assert_eq!(token.len(), 43, "32 bytes of base64 without padding");
+            let random = token
+                .strip_prefix("neeko_")
+                .expect("recognisable by its prefix");
+            assert_eq!(random.len(), 43, "32 bytes of base64 without padding");
+            assert_eq!(token.len(), 49);
             assert!(token
                 .bytes()
                 .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_'));
